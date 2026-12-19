@@ -74,4 +74,28 @@ async function fetchCredits(settings, fetchImpl = fetch) {
     creditSnapshot('claude-credits', 'Claude API 额度', ant, k => fetchAnthropicSpend(k, fetchImpl))
   ]);
 }
-module.exports = { fetchCredits, parseOpenAiCosts, parseAnthropicCosts, monthStartUnix };
+// 日报用：最近 24 小时的 API 花费（只有 OpenAI 有管理员 key 时能查；按天桶，近似）
+async function apiSpend24h(settings, fetchImpl = fetch, now = Date.now()) {
+  const c = settings?.credits || {};
+  const keys = [c.openai?.adminKey, c.claude?.adminKey].filter(Boolean);
+  const oaiKey = keys.find(k => /^sk-admin-/.test(k)), antKey = keys.find(k => /^sk-ant-admin/.test(k));
+  const out = [];
+  const start = Math.floor((now - 86400e3) / 1000);
+  if (oaiKey) {
+    try {
+      const r = await fetchImpl(`https://api.openai.com/v1/organization/costs?start_time=${start}&bucket_width=1d&limit=2`, { headers: { authorization: `Bearer ${oaiKey}` } });
+      if (!r.ok) throw new Error(String(r.status));
+      out.push({ name: 'OpenAI API', amount: parseOpenAiCosts(await r.json()), note: '官方花费报表，按天汇总，约等于最近 24 小时' });
+    } catch (e) { out.push({ name: 'OpenAI API', amount: null, note: `查询失败（${e.message}）` }); }
+  } else out.push({ name: 'OpenAI API', amount: null, note: '没填 OpenAI 管理员 key，查不到' });
+  if (antKey) {
+    try {
+      const iso = new Date(start * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
+      const r = await fetchImpl(`https://api.anthropic.com/v1/organizations/cost_report?starting_at=${encodeURIComponent(iso)}&bucket_width=1d&limit=2`, { headers: { 'x-api-key': antKey, 'anthropic-version': '2023-06-01' } });
+      if (!r.ok) throw new Error(String(r.status));
+      out.push({ name: 'Claude API', amount: parseAnthropicCosts(await r.json()), note: '官方花费报表，按天汇总' });
+    } catch (e) { out.push({ name: 'Claude API', amount: null, note: `查询失败（${e.message}）` }); }
+  } else out.push({ name: 'Claude API', amount: null, note: '没有 Anthropic 管理员 key（个人账号开不了），查不到；去 Console 看' });
+  return out;
+}
+module.exports = { apiSpend24h, fetchCredits, parseOpenAiCosts, parseAnthropicCosts, monthStartUnix };

@@ -12,6 +12,10 @@ const { fetchCodex } = require('./src/providers/codex');
 const { fetchAntigravityProfiles } = require('./src/providers/antigravity');
 const { fetchCredits } = require('./src/providers/credits');
 const { museSnapshot } = require('./src/manual');
+const { apiSpend24h } = require('./src/providers/credits');
+const { buildReport, latestReport, appendQuotaLog, pruneQuotaLog } = require('./src/report');
+const { execFile } = require('child_process');
+const REPORT_EVERY_MS = 24 * 3600e3;
 
 const SIZE = { width: 520, height: 70 }; // 初始尺寸，渲染后按内容自动缩放
 const REFRESH_MS = 2 * 60 * 1000; // 数据 2 分钟刷新一次；界面倒计时每 30 秒自己走
@@ -89,12 +93,39 @@ async function refresh() {
   ]);
   const rows = [claude, codex, ...antigravity, museSnapshot(settings.muse), ...credits];
   addRates(rows);
+  try { appendQuotaLog(app.getPath('userData'), rows); } catch { /* ignore */ }
   if (win && !win.isDestroyed()) win.webContents.send('rows', { rows, updatedAt: Date.now() });
   // 开发自测：WIDGET_SNAPSHOT=路径 时，渲染后截一张图并退出
   if (process.env.WIDGET_SNAPSHOT && win) setTimeout(async () => {
     fs.writeFileSync(process.env.WIDGET_SNAPSHOT, (await win.capturePage()).toPNG()); app.quit();
   }, 1500);
   return rows;
+}
+// 日报：扫描本机会话日志放在低优先级子进程里跑，不卡界面
+function scanLogs() {
+  return new Promise(resolve => execFile(process.execPath, [path.join(__dirname, 'src', 'usage-scan.js'), app.getPath('userData')],
+    { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true, timeout: 10 * 60e3, maxBuffer: 1 << 20 }, () => resolve()));
+}
+let reporting = null;
+function makeReport() {
+  if (reporting) return reporting;
+  reporting = (async () => {
+    await scanLogs();
+    const spend = await apiSpend24h(settings).catch(() => []);
+    const file = await buildReport(app.getPath('userData'), { spend });
+    settings.lastReportAt = Date.now(); saveSettings();
+    pruneQuotaLog(app.getPath('userData'));
+    return file;
+  })().finally(() => { reporting = null; });
+  return reporting;
+}
+async function openReport(fresh) {
+  const f = (!fresh && latestReport(app.getPath('userData'))) || await makeReport();
+  if (f) shell.openPath(f);
+}
+function reportTick() {
+  if (!settings.lastReportAt || Date.now() - settings.lastReportAt >= REPORT_EVERY_MS) makeReport().catch(() => {});
+  else scanLogs(); // 平时每小时增量扫一次，报告时就不用一次读太多
 }
 function createWindow() {
   const area = screen.getPrimaryDisplay().workArea;
@@ -118,6 +149,8 @@ function createTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: '显示/隐藏', click: () => (win.isVisible() ? win.hide() : win.show()) },
     { label: '刷新', click: refresh },
+    { label: '打开最新日报', click: () => openReport(false) },
+    { label: '立即生成日报', click: () => openReport(true) },
     { type: 'separator' },
     { label: '退出', click: () => app.quit() }
   ]));
@@ -129,9 +162,11 @@ app.whenReady().then(() => {
   createWindow();
   createTray();
   timer = setInterval(refresh, REFRESH_MS);
+  setTimeout(reportTick, 60e3); setInterval(reportTick, 3600e3);
 });
 app.on('window-all-closed', e => e.preventDefault()); // 靠托盘退出
 ipcMain.handle('refresh', refresh);
+ipcMain.handle('open-report', () => openReport(false));
 ipcMain.handle('open-console', (_e, provider) => { if (CONSOLES[provider]) shell.openExternal(CONSOLES[provider]); });
 ipcMain.handle('hide', () => win.hide());
 ipcMain.handle('resize', (_e, w, h) => {

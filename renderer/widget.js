@@ -63,6 +63,7 @@ window.widget.onRows(d => { last = d; render(d); });
 setInterval(() => { if (last) render(last); }, 30000); // 倒计时自动走
 document.getElementById('balls').addEventListener('click', e => { const b = e.target.closest('.go'); if (b) window.widget.openConsole(b.dataset.p); });
 $('btn-refresh').onclick = () => window.widget.refresh();
+$('btn-report').onclick = () => window.widget.openReport();
 $('btn-hide').onclick = () => window.widget.hide();
 $('btn-settings').onclick = async () => {
   if (!settingsEl.hidden) { settingsEl.hidden = true; return; }

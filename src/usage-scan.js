@@ -1,0 +1,115 @@
+'use strict';
+// 只读扫本机会话日志，抽出每次模型调用的 token：Claude Code（~/.claude/projects）和 Codex（CODEX_HOME/sessions）。
+// 增量：每个文件记住读到的字节位置，下次只读新增部分。结果按天追加到 events/YYYY-MM-DD.jsonl。
+// 可单独作为低优先级子进程跑：node usage-scan.js <dataDir>
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const readline = require('readline');
+
+const LOOKBACK_MS = 26 * 3600e3; // 第一次只收最近 26 小时
+
+function listJsonl(dir, sinceMs, out = []) {
+  let ents; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
+  for (const e of ents) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) listJsonl(p, sinceMs, out);
+    else if (e.name.endsWith('.jsonl')) { try { const st = fs.statSync(p); if (st.mtimeMs >= sinceMs) out.push({ p, size: st.size }); } catch { /* ignore */ } }
+  }
+  return out;
+}
+function sources(home = os.homedir()) {
+  const list = [{ kind: 'claude', label: 'Claude Code', dir: path.join(home, '.claude', 'projects') }];
+  const codexHome = process.env.CODEX_HOME || path.join(home, '.codex');
+  list.push({ kind: 'codex', label: 'Codex 订阅', dir: path.join(codexHome, 'sessions') });
+  list.push({ kind: 'codex', label: 'Codex 订阅', dir: path.join(codexHome, 'archived_sessions') });
+  const profiles = process.env.AGENT_PROFILES_DIR || path.join(home, '.agent_profiles');
+  try {
+    for (const n of fs.readdirSync(profiles)) if (/^codex/i.test(n)) list.push({ kind: 'codex', label: `Codex (${n})`, dir: path.join(profiles, n, 'sessions') });
+  } catch { /* 没有多配置 */ }
+  return list;
+}
+
+// Claude：assistant 行带 message.usage；同一条消息流式会写多行，报告里按 id 去重取最后一条
+function claudeEvent(line) {
+  if (!line.includes('"usage"') || !line.includes('"assistant"')) return null;
+  let j; try { j = JSON.parse(line); } catch { return null; }
+  const m = j.message, u = m?.usage;
+  if (j.type !== 'assistant' || !u || !m.model || m.model === '<synthetic>') return null;
+  return { t: Date.parse(j.timestamp), id: m.id || j.uuid, model: m.model,
+    in: u.input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, out: u.output_tokens || 0 };
+}
+// Codex：token_count 事件的 last_token_usage 是一次响应；模型取同文件最近的 turn_context
+function codexEvent(line, st) {
+  if (line.includes('"turn_context"')) {
+    try { const j = JSON.parse(line); if (j.payload?.model) st.model = j.payload.model; } catch { /* ignore */ }
+    return null;
+  }
+  if (!line.includes('"token_count"')) return null;
+  let j; try { j = JSON.parse(line); } catch { return null; }
+  const info = j.payload?.info; if (!info?.last_token_usage) return null;
+  const total = info.total_token_usage?.total_tokens;
+  if (total != null && total === st.total) return null; // 重复上报
+  st.total = total;
+  const u = info.last_token_usage;
+  return { t: Date.parse(j.timestamp), model: st.model || 'codex', in: Math.max(0, (u.input_tokens || 0) - (u.cached_input_tokens || 0)),
+    cacheRead: u.cached_input_tokens || 0, cacheWrite: u.cache_write_input_tokens || 0, out: u.output_tokens || 0 };
+}
+
+async function scanFile(f, src, st, sinceMs, emit) {
+  if (st.offset > f.size) Object.assign(st, { offset: 0, total: null }); // 文件被重写
+  if (st.offset === f.size) return;
+  const stream = fs.createReadStream(f.p, { start: st.offset, end: f.size - 1, encoding: 'utf8', highWaterMark: 1 << 20 });
+  const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
+  let consumed = st.offset;
+  for await (const line of rl) {
+    consumed += Buffer.byteLength(line, 'utf8') + 1;
+    const ev = src.kind === 'claude' ? claudeEvent(line) : codexEvent(line, st);
+    if (ev && Number.isFinite(ev.t) && ev.t >= sinceMs) emit({ src: src.label, ...ev });
+  }
+  st.offset = Math.min(consumed, f.size); // 末尾半行下次重读
+}
+
+async function scanAll(dataDir, { home, now = Date.now() } = {}) {
+  const stateFile = path.join(dataDir, 'scan_state.json');
+  let state; try { state = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { state = { files: {} }; }
+  const first = !state.lastScan;
+  const sinceMs = first ? now - LOOKBACK_MS : (state.lastScan - 3600e3);
+  const evDir = path.join(dataDir, 'events'); fs.mkdirSync(evDir, { recursive: true });
+  const buckets = {};
+  const emit = ev => { const day = new Date(ev.t).toISOString().slice(0, 10); (buckets[day] ||= []).push(JSON.stringify(ev)); };
+  let files = 0;
+  for (const src of sources(home)) {
+    for (const f of listJsonl(src.dir, sinceMs)) {
+      const st = state.files[f.p] ||= { offset: 0, total: null, model: null };
+      await scanFile(f, src, st, sinceMs, emit);
+      files++;
+    }
+  }
+  for (const [day, lines] of Object.entries(buckets)) fs.appendFileSync(path.join(evDir, `${day}.jsonl`), lines.join('\n') + '\n');
+  // 一周没动的文件不再记位置
+  for (const [p] of Object.entries(state.files)) { try { if (fs.statSync(p).mtimeMs < now - 7 * 86400e3) delete state.files[p]; } catch { delete state.files[p]; } }
+  state.lastScan = now;
+  fs.writeFileSync(stateFile, JSON.stringify(state));
+  return { files, events: Object.values(buckets).reduce((a, b) => a + b.length, 0) };
+}
+
+function readEvents(dataDir, fromMs, toMs) {
+  const out = [];
+  for (let d = fromMs - 86400e3; d <= toMs + 86400e3; d += 86400e3) {
+    const f = path.join(dataDir, 'events', `${new Date(d).toISOString().slice(0, 10)}.jsonl`);
+    let txt; try { txt = fs.readFileSync(f, 'utf8'); } catch { continue; }
+    for (const l of txt.split('\n')) { if (!l) continue; try { const e = JSON.parse(l); if (e.t >= fromMs && e.t < toMs) out.push(e); } catch { /* ignore */ } }
+  }
+  // Claude 同一消息多行：按 id 去重取最后一条
+  const byId = new Map(), rest = [];
+  for (const e of out) if (e.id) byId.set(e.src + e.id, e); else rest.push(e);
+  return rest.concat([...byId.values()]).sort((a, b) => a.t - b.t);
+}
+
+module.exports = { scanAll, readEvents, claudeEvent, codexEvent };
+
+if (require.main === module) {
+  try { os.setPriority(os.constants.priority.PRIORITY_LOW); } catch { /* ignore */ }
+  scanAll(process.argv[2]).then(r => { process.stdout.write(JSON.stringify(r)); }, e => { process.stderr.write(e.message); process.exit(1); });
+}

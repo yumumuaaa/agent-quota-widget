@@ -29,6 +29,17 @@ Windows 桌面上的一排小球，一眼看完各家 AI 编程助手还剩多�
 - Admin Key 用 Windows DPAPI（Electron `safeStorage`）加密后才落盘。
 - Claude 用量接口限频较严：两次真实查询至少隔 4 分钟，结果缓存在本地；被限流时显示上次的数据并退避。
 
+### 24 小时日报
+
+每 24 小时自动生成一份 HTML 日报（工具栏 ▤ 打开最新一份，托盘菜单可立即生成），内容：
+
+- **按模型**：活跃时长（同一模型两次调用隔 ≤5 分钟算连续）、调用次数、输入 / 缓存读 / 缓存写 / 输出 token。数据来自本机 Claude Code（`~/.claude/projects`）和 Codex（`CODEX_HOME/sessions`、`~/.agent_profiles/codex*/sessions`）会话日志，只读、增量扫描，放在低优先级子进程里跑。
+- **额度消耗**：悬浮窗每轮记录的已用 %，算出 24 小时内各窗口用掉多少（中途重置会单独计）。
+- **API 花费**：有 OpenAI / Anthropic 管理员 key 时查官方花费报表。
+- 没有的：Antigravity 和 Muse 没有本地 token 日志，只有额度；Claude 网页/桌面聊天不写本机日志。
+
+日报存在 `%APPDATA%\Agent Quota Widget\reports\`。
+
 ### 运行
 
 需要 Windows、Node.js 18+。
@@ -85,6 +96,17 @@ A row of small floating balls on the Windows desktop showing how much quota your
 - Tokens go only to each vendor's official domain. No telemetry, no third-party servers, keys are never printed or logged.
 - Admin keys are encrypted with Windows DPAPI (Electron `safeStorage`) before being written to disk.
 - The Claude usage endpoint is strictly rate-limited: live calls are at least 4 minutes apart and cached; on HTTP 429 it shows the last result and backs off.
+
+### Daily report
+
+Every 24 hours an HTML report is written (▤ in the toolbar opens the latest; the tray menu can build one now):
+
+- **Per model**: active time (calls ≤5 min apart count as continuous), calls, input / cache-read / cache-write / output tokens, read-only and incrementally from local Claude Code (`~/.claude/projects`) and Codex (`CODEX_HOME/sessions`, `~/.agent_profiles/codex*/sessions`) session logs, in a low-priority child process.
+- **Quota used**: how much of each window was consumed in 24 h, from the used % the widget records every refresh.
+- **API spend**: from the official cost reports when an admin key is set.
+- Not covered: Antigravity and Muse have no local token logs (quota only); Claude web/desktop chat writes no local logs.
+
+Reports live in `%APPDATA%\Agent Quota Widget\reports\`.
 
 ### Run
 
