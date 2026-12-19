@@ -33,10 +33,10 @@ Windows 桌面上的一排小球，一眼看完各家 AI 编程助手还剩多�
 
 每 24 小时自动生成一份 HTML 报告（工具栏 ▤ 打开最新一份；托盘菜单可立即生成最近 24 小时 / 7 天 / 30 天），内容：
 
-- **按模型**：活跃时长（同一模型两次调用隔 ≤5 分钟算连续）、调用次数、输入 / 缓存读 / 缓存写 / 输出 token。数据来自本机 Claude Code（`~/.claude/projects`）和 Codex（`CODEX_HOME/sessions`、`~/.agent_profiles/codex*/sessions`）会话日志，只读、增量扫描，放在低优先级子进程里跑。
+- **按模型**：活跃时长（同一模型两次调用隔 ≤5 分钟算连续）、调用次数、输入 / 缓存读 / 缓存写 / 输出 token。数据来自本机会话日志：Claude Code（`~/.claude/projects`）、Codex（`CODEX_HOME/sessions`、`~/.agent_profiles/codex*/sessions`）、Antigravity（`~/.gemini/antigravity{,-cli}/brain/*/.system_generated/logs/transcript.jsonl` 的 `PLANNER_RESPONSE`，含各 `agyN` 配置；统计口径参考 [agy-token-stats](https://github.com/vikrant82/agy-token-stats)）。只读、增量扫描、按记录 id 去重，放在低优先级子进程里跑；第一次回溯 40 天。
 - **订阅额度消耗**：悬浮窗每轮记录的已用 %，按平台、账号、窗口分开。每次重置（官方重置、重置卡、换套餐）另起一段，各段相加，重置前的消耗不丢：上午用 90%、中午重置、下午用 60%，记 150%。附记录覆盖率，悬浮窗没开的时段会标出来。
 - **API 花费**：有 OpenAI / Anthropic 管理员 key 时查官方花费报表。
-- 没有的：Antigravity 和 Muse 没有本地 token 日志，只有额度；Claude 网页/桌面聊天不写本机日志。
+- 没有的：Muse 没有本地 token 日志；Claude 网页/桌面聊天不写本机日志；Antigravity IDE 会话分不出是哪个 Google 账号。
 
 这份长期记录和悬浮球上实时的“每小时用量”（只留 3 小时）是两套数据，互不影响。token 和额度记录按天存，两天前 gzip 归档，40 天后删除；报告保留最近 60 份，存在 `%APPDATA%\Agent Quota Widget\reports\`。估算值（活跃时长、按天汇总的 API 花费）会标明，拿不到的标“不可用”。
 
@@ -101,10 +101,10 @@ A row of small floating balls on the Windows desktop showing how much quota your
 
 Every 24 hours an HTML report is written (▤ opens the latest; the tray menu builds 24 h / 7 day / 30 day reports on demand):
 
-- **Per model**: active time (calls ≤5 min apart count as continuous), calls, input / cache-read / cache-write / output tokens, read-only and incrementally from local Claude Code (`~/.claude/projects`) and Codex (`CODEX_HOME/sessions`, `~/.agent_profiles/codex*/sessions`) session logs, in a low-priority child process.
+- **Per model**: active time (calls ≤5 min apart count as continuous), calls, input / cache-read / cache-write / output tokens, read-only and incrementally from local Claude Code (`~/.claude/projects`) and Codex (`CODEX_HOME/sessions`, `~/.agent_profiles/codex*/sessions`) session logs plus Antigravity (`PLANNER_RESPONSE` steps in `~/.gemini/antigravity{,-cli}/brain/*/.system_generated/logs/transcript.jsonl`, including `agyN` profiles; counting follows [agy-token-stats](https://github.com/vikrant82/agy-token-stats)), deduplicated by record id, in a low-priority child process; the first scan goes back 40 days.
 - **Subscription quota used**: per platform, account and window, from the used % recorded every refresh. Each reset (scheduled, reset card, plan change) starts a new segment and segments are added, so 90% before a midday reset plus 60% after counts as 150%. Coverage shows when the widget was not running.
 - **API spend**: from the official cost reports when an admin key is set.
-- Not covered: Antigravity and Muse have no local token logs (quota only); Claude web/desktop chat writes no local logs.
+- Not covered: Muse has no local token logs; Claude web/desktop chat writes no local logs; Antigravity IDE sessions don't record which Google account was used.
 
 This long-term log is separate from the live per-hour rate on the balls (3 h only). Token and quota logs are stored per day, gzipped after 2 days and deleted after 40; the last 60 reports are kept in `%APPDATA%\Agent Quota Widget\reports\`. Estimates are labelled, and data that cannot be obtained is shown as unavailable.
 

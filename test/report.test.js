@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs'), os = require('os'), path = require('path');
 const { quotaSeries, quotaStats, appendQuotaLog, modelStats } = require('../src/report');
-const { readEvents, claudeEvent, codexEvent } = require('../src/usage-scan');
+const { readEvents, claudeEvent, codexEvent, agyEvent } = require('../src/usage-scan');
 
 const H = 3600e3, T0 = Date.UTC(2026, 11, 19, 0, 0);
 const s = (t, u, r, e = 'a@x') => ({ t, s: { p: 'codex', n: 'Codex', e, k: 'w', l: '每周', u, r } });
@@ -49,4 +49,10 @@ test('token：Claude 同一消息多行只算一次，Codex 普通输入不含�
   const c = ms.find(m => m.model === 'claude-x'), x = ms.find(m => m.model === 'codex');
   assert.equal(c.calls, 1); assert.equal(c.total, 122);
   assert.equal(x.in, 20); assert.equal(x.cacheRead, 100); assert.equal(x.billing, '订阅 pro');
+});
+test('Antigravity PLANNER_RESPONSE 取原生 token，其他步骤忽略', () => {
+  const pr = JSON.stringify({ step_index: 3, type: 'PLANNER_RESPONSE', created_at: '2026-12-19T01:00:00Z', model: 'gemini-4-neon-high', input_tokens: 100, cache_read_tokens: 900, output_tokens: 20 });
+  const e = agyEvent(pr, 'conv1');
+  assert.deepEqual([e.id, e.model, e.in, e.cacheRead, e.out], ['conv1|3', 'gemini-4-neon-high', 100, 900, 20]);
+  assert.equal(agyEvent(JSON.stringify({ type: 'USER_INPUT', created_at: '2026-12-19T01:00:00Z' }), 'c'), null);
 });

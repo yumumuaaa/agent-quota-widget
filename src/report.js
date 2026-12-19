@@ -103,7 +103,7 @@ td:nth-child(-n+3),th:nth-child(-n+3){text-align:left}.q td:nth-child(3),.q th:n
 <h2>订阅额度消耗</h2><table class="q"><tr><th>平台 · 账号 · 套餐</th><th>窗口</th><th>区间内用掉</th><th>现在已用</th><th>中途重置</th><th>记录覆盖率</th></tr>${qRows || '<tr><td colspan="6">还没有记录（悬浮窗开着才会记）</td></tr>'}</table>
 <h2>API 花费</h2><table><tr><th>账户</th><th>${SPANS[days]}</th><th>说明</th></tr>${sRows}</table>
 <h2>说明</h2><div class="note">· 活跃时长是估算：同一模型两次调用间隔 ≤5 分钟算连续使用，每段开头记 1 分钟；多个会话并行时只算一次。<br>
-· token 来自本机 Claude Code / Codex 会话日志（只读），同一条记录出现多次只算一次。普通输入不含缓存；缓存读很便宜，合计里包含它，所以数字会很大。<br>
+· token 来自本机 Claude Code / Codex / Antigravity 会话日志（只读），同一条记录出现多次只算一次。普通输入不含缓存；缓存读很便宜，合计里包含它，所以数字会很大。<br>
 · 额度消耗：按账号、窗口分开，每次重置（已用 % 下降或重置时间后跳，包括官方重置、重置卡、换套餐）后另起一段，各段相加，重置前的消耗不会丢。例：上午 0→90%，重置，下午 0→60%，计 150%。<br>
 · 记录覆盖率 = 悬浮窗开着并在记录的时间占比；不到 100% 时，没记录那段的消耗算不进来。<br>${missing.map(m => '· ' + esc(m)).join('<br>')}</div>
 </body></html>`;
@@ -114,7 +114,8 @@ async function buildReport(dataDir, { days = 1, toMs = Date.now(), spend = [] } 
   const models = modelStats(readEvents(dataDir, fromMs, toMs));
   const quotas = quotaStats(dataDir, fromMs, toMs);
   const missing = [
-    'Antigravity / Muse 没有本地 token 日志，只能看额度消耗（Muse 是手动填的，不统计）。',
+    'Antigravity 的 token 来自各会话 transcript.jsonl 的 PLANNER_RESPONSE（IDE、CLI、AG1–AG3 配置都扫）；IDE 的会话分不出是哪个 Google 账号，标为“IDE”。子 Agent 是独立会话，各算一次。',
+    'Muse 没有本地 token 日志，额度又是手动填的，不统计。',
     'Claude 桌面/网页聊天不写本机日志，只统计 Claude Code（含桌面版 Code 标签页）。',
     'token 和额度最多保留 40 天；更早的数据已删除。'
   ];

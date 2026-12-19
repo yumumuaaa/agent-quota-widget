@@ -9,14 +9,15 @@ const readline = require('readline');
 const zlib = require('zlib');
 const KEEP_RAW_DAYS = 2, KEEP_DAYS = 40; // 两天前的按天 gzip 归档，40 天前删除
 
-const LOOKBACK_MS = 26 * 3600e3; // 第一次只收最近 26 小时
+const KEEP_DAYS_FOR_LOOKBACK = 40;
+const LOOKBACK_MS = KEEP_DAYS_FOR_LOOKBACK * 86400e3; // 第一次回溯 40 天（和保留期一致）
 
-function listJsonl(dir, sinceMs, out = []) {
+function listJsonl(dir, sinceMs, out = [], only = null) {
   let ents; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
   for (const e of ents) {
     const p = path.join(dir, e.name);
-    if (e.isDirectory()) listJsonl(p, sinceMs, out);
-    else if (e.name.endsWith('.jsonl')) { try { const st = fs.statSync(p); if (st.mtimeMs >= sinceMs) out.push({ p, size: st.size }); } catch { /* ignore */ } }
+    if (e.isDirectory()) listJsonl(p, sinceMs, out, only);
+    else if (e.name.endsWith('.jsonl') && (!only || e.name === only)) { try { const st = fs.statSync(p); if (st.mtimeMs >= sinceMs) out.push({ p, size: st.size }); } catch { /* ignore */ } }
   }
   return out;
 }
@@ -29,6 +30,18 @@ function sources(home = os.homedir()) {
   try {
     for (const n of fs.readdirSync(profiles)) if (/^codex/i.test(n)) list.push({ kind: 'codex', label: `Codex (${n})`, dir: path.join(profiles, n, 'sessions') });
   } catch { /* 没有多配置 */ }
+  // Antigravity：每个会话 brain/<会话id>/.system_generated/logs/transcript.jsonl；子 Agent 是独立会话，各算各的，不会重复
+  const ag = (label, d) => list.push({ kind: 'antigravity', label, dir: d, only: 'transcript.jsonl' });
+  ag('Antigravity IDE', path.join(home, '.gemini', 'antigravity', 'brain'));
+  ag('Antigravity CLI', path.join(home, '.gemini', 'antigravity-cli', 'brain'));
+  try {
+    for (const n of fs.readdirSync(profiles)) if (/^agy\d+$/.test(n)) {
+      const tag = 'AG' + n.slice(3);
+      ag(`Antigravity CLI · ${tag}`, path.join(profiles, n, '.gemini', 'antigravity-cli', 'brain'));
+      ag(`Antigravity IDE · ${tag}`, path.join(profiles, n, '.gemini', 'antigravity', 'brain'));
+    }
+  } catch { /* 没有多账号 */ }
+  if (process.env.AQW_ONLY) return list.filter(s => s.kind === process.env.AQW_ONLY);
   return list;
 }
 
@@ -65,6 +78,14 @@ function codexEvent(line, st) {
     cacheRead: u.cached_input_tokens || 0, cacheWrite: u.cache_write_input_tokens || 0, out: u.output_tokens || 0 };
 }
 
+// Antigravity：PLANNER_RESPONSE 步骤自带 input_tokens（不含缓存）/ cache_read_tokens / output_tokens
+function agyEvent(line, conv) {
+  if (!line.includes('PLANNER_RESPONSE')) return null;
+  let j; try { j = JSON.parse(line); } catch { return null; }
+  if (j.type !== 'PLANNER_RESPONSE' || j.input_tokens == null) return null;
+  return { t: Date.parse(j.created_at), id: `${conv}|${j.step_index}`, model: j.model || 'unknown', billing: '订阅',
+    in: j.input_tokens || 0, cacheRead: j.cache_read_tokens || 0, cacheWrite: 0, out: j.output_tokens || 0 };
+}
 async function scanFile(f, src, st, sinceMs, emit) {
   if (st.offset > f.size) Object.assign(st, { offset: 0, total: null }); // 文件被重写
   if (st.offset === f.size) return;
@@ -73,7 +94,9 @@ async function scanFile(f, src, st, sinceMs, emit) {
   let consumed = st.offset;
   for await (const line of rl) {
     consumed += Buffer.byteLength(line, 'utf8') + 1;
-    const ev = src.kind === 'claude' ? claudeEvent(line) : codexEvent(line, st);
+    const ev = src.kind === 'claude' ? claudeEvent(line)
+      : src.kind === 'antigravity' ? agyEvent(line, path.basename(path.resolve(f.p, '..', '..', '..')))
+      : codexEvent(line, st);
     if (ev && Number.isFinite(ev.t) && ev.t >= sinceMs) emit({ src: src.label, ...ev });
   }
   st.offset = Math.min(consumed, f.size); // 末尾半行下次重读
@@ -85,24 +108,29 @@ async function scanAll(dataDir, { home, now = Date.now() } = {}) {
   const first = !state.lastScan;
   const sinceMs = first ? now - LOOKBACK_MS : (state.lastScan - 3600e3);
   const evDir = path.join(dataDir, 'events'); fs.mkdirSync(evDir, { recursive: true });
-  const buckets = {};
-  const emit = ev => { const day = new Date(ev.t).toISOString().slice(0, 10); (buckets[day] ||= []).push(JSON.stringify(ev)); };
+  let buckets = {}, pending = 0, total = 0;
+  const flush = () => {
+    for (const [day, lines] of Object.entries(buckets)) fs.appendFileSync(path.join(evDir, `${day}.jsonl`), lines.join('\n') + '\n');
+    buckets = {}; pending = 0;
+  };
+  // 回溯时数据量大：攒到 2 万条就落盘，内存占用封顶
+  const emit = ev => { const day = new Date(ev.t).toISOString().slice(0, 10); (buckets[day] ||= []).push(JSON.stringify(ev)); total++; if (++pending >= 20000) flush(); };
   let files = 0;
   for (const src of sources(home)) {
-    for (const f of listJsonl(src.dir, sinceMs)) {
+    for (const f of listJsonl(src.dir, sinceMs, [], src.only)) {
       const st = state.files[f.p] ||= { offset: 0, total: null, model: null, account: null };
       await scanFile(f, src, st, sinceMs, emit);
       files++;
     }
   }
-  for (const [day, lines] of Object.entries(buckets)) fs.appendFileSync(path.join(evDir, `${day}.jsonl`), lines.join('\n') + '\n');
+  flush();
   // 一周没动的文件不再记位置
   for (const [p] of Object.entries(state.files)) { try { if (fs.statSync(p).mtimeMs < now - 7 * 86400e3) delete state.files[p]; } catch { delete state.files[p]; } }
   archiveDays(evDir, now);
   archiveDays(path.join(dataDir, 'quota'), now);
   state.lastScan = now;
   fs.writeFileSync(stateFile, JSON.stringify(state));
-  return { files, events: Object.values(buckets).reduce((a, b) => a + b.length, 0) };
+  return { files, events: total };
 }
 
 // 按天文件：YYYY-MM-DD.jsonl，归档后是 .jsonl.gz
@@ -114,7 +142,10 @@ function archiveDays(dir, now = Date.now()) {
     const p = path.join(dir, n);
     try {
       if (age > KEEP_DAYS * 86400e3) fs.unlinkSync(p);
-      else if (!m[2] && age > (KEEP_RAW_DAYS + 1) * 86400e3) { fs.writeFileSync(p + '.gz', zlib.gzipSync(fs.readFileSync(p))); fs.unlinkSync(p); }
+      else if (!m[2] && age > (KEEP_RAW_DAYS + 1) * 86400e3) {
+        let old = Buffer.alloc(0); try { old = zlib.gunzipSync(fs.readFileSync(p + '.gz')); } catch { /* 还没归档过 */ }
+        fs.writeFileSync(p + '.gz', zlib.gzipSync(Buffer.concat([old, fs.readFileSync(p)]))); fs.unlinkSync(p);
+      }
     } catch { /* ignore */ }
   }
 }
@@ -122,9 +153,10 @@ function readDayLines(dir, fromMs, toMs) {
   const out = [];
   for (let d = fromMs - 86400e3; d <= toMs + 86400e3; d += 86400e3) {
     const base = path.join(dir, `${new Date(d).toISOString().slice(0, 10)}.jsonl`);
-    let txt = null;
-    try { txt = fs.readFileSync(base, 'utf8'); } catch { try { txt = zlib.gunzipSync(fs.readFileSync(base + '.gz')).toString('utf8'); } catch { /* 没有这天 */ } }
-    if (txt) for (const l of txt.split('\n')) if (l) out.push(l);
+    for (const read of [() => zlib.gunzipSync(fs.readFileSync(base + '.gz')).toString('utf8'), () => fs.readFileSync(base, 'utf8')]) {
+      let txt = null; try { txt = read(); } catch { /* 没有 */ }
+      if (txt) for (const l of txt.split('\n')) if (l) out.push(l);
+    }
   }
   return out;
 }
@@ -137,7 +169,7 @@ function readEvents(dataDir, fromMs, toMs) {
   return rest.concat([...byId.values()]).sort((a, b) => a.t - b.t);
 }
 
-module.exports = { scanAll, readEvents, readDayLines, archiveDays, claudeEvent, codexEvent };
+module.exports = { scanAll, readEvents, readDayLines, archiveDays, claudeEvent, codexEvent, agyEvent };
 
 if (require.main === module) {
   try { os.setPriority(os.constants.priority.PRIORITY_LOW); } catch { /* ignore */ }
