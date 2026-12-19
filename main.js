@@ -12,8 +12,8 @@ const { fetchCodex } = require('./src/providers/codex');
 const { fetchAntigravityProfiles } = require('./src/providers/antigravity');
 const { fetchCredits } = require('./src/providers/credits');
 const { museSnapshot } = require('./src/manual');
-const { apiSpend24h } = require('./src/providers/credits');
-const { buildReport, latestReport, appendQuotaLog, pruneQuotaLog } = require('./src/report');
+const { apiSpend } = require('./src/providers/credits');
+const { buildReport, latestReport, appendQuotaLog } = require('./src/report');
 const { execFile } = require('child_process');
 const REPORT_EVERY_MS = 24 * 3600e3;
 
@@ -107,20 +107,19 @@ function scanLogs() {
     { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true, timeout: 10 * 60e3, maxBuffer: 1 << 20 }, () => resolve()));
 }
 let reporting = null;
-function makeReport() {
+function makeReport(days = 1) {
   if (reporting) return reporting;
   reporting = (async () => {
     await scanLogs();
-    const spend = await apiSpend24h(settings).catch(() => []);
-    const file = await buildReport(app.getPath('userData'), { spend });
-    settings.lastReportAt = Date.now(); saveSettings();
-    pruneQuotaLog(app.getPath('userData'));
+    const spend = await apiSpend(settings, days).catch(() => []);
+    const file = await buildReport(app.getPath('userData'), { days, spend });
+    if (days === 1) { settings.lastReportAt = Date.now(); saveSettings(); }
     return file;
   })().finally(() => { reporting = null; });
   return reporting;
 }
-async function openReport(fresh) {
-  const f = (!fresh && latestReport(app.getPath('userData'))) || await makeReport();
+async function openReport(days) {
+  const f = (!days && latestReport(app.getPath('userData'))) || await makeReport(days || 1);
   if (f) shell.openPath(f);
 }
 function reportTick() {
@@ -149,8 +148,10 @@ function createTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: '显示/隐藏', click: () => (win.isVisible() ? win.hide() : win.show()) },
     { label: '刷新', click: refresh },
-    { label: '打开最新日报', click: () => openReport(false) },
-    { label: '立即生成日报', click: () => openReport(true) },
+    { label: '打开最新报告', click: () => openReport(0) },
+    { label: '生成报告：最近 24 小时', click: () => openReport(1) },
+    { label: '生成报告：最近 7 天', click: () => openReport(7) },
+    { label: '生成报告：最近 30 天', click: () => openReport(30) },
     { type: 'separator' },
     { label: '退出', click: () => app.quit() }
   ]));
@@ -166,7 +167,7 @@ app.whenReady().then(() => {
 });
 app.on('window-all-closed', e => e.preventDefault()); // 靠托盘退出
 ipcMain.handle('refresh', refresh);
-ipcMain.handle('open-report', () => openReport(false));
+ipcMain.handle('open-report', () => openReport(0));
 ipcMain.handle('open-console', (_e, provider) => { if (CONSOLES[provider]) shell.openExternal(CONSOLES[provider]); });
 ipcMain.handle('hide', () => win.hide());
 ipcMain.handle('resize', (_e, w, h) => {
