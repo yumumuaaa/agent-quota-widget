@@ -1,0 +1,23 @@
+*{box-sizing:border-box;margin:0;font-family:"Segoe UI","Microsoft YaHei",sans-serif}
+html,body{background:transparent;color:#eee;font-size:12px;overflow:hidden}
+#bar{display:inline-flex;align-items:center;gap:4px;background:rgba(20,20,26,.88);border:1px solid rgba(255,255,255,.10);border-radius:30px;padding:5px 8px 5px 6px}
+.grip{-webkit-app-region:drag;color:#666;font-size:12px;letter-spacing:-2px;padding:0 3px;cursor:move;align-self:stretch;display:flex;align-items:center}
+#balls{display:flex;gap:6px}
+.ball{position:relative;width:46px;display:flex;flex-direction:column;align-items:center;cursor:default}
+.ball svg{display:block}
+.ball .num{position:absolute;top:0;left:0;width:46px;height:46px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.ball .lab{font-size:10px;color:#aaa;margin-top:1px;white-space:nowrap}
+.tools{display:flex;flex-direction:column;gap:2px;margin-left:2px;opacity:.35;transition:opacity .2s}
+#bar:hover .tools{opacity:1}
+button{-webkit-app-region:no-drag;background:transparent;color:#ccc;border:none;border-radius:5px;padding:0 4px;font-size:11px;line-height:15px;cursor:pointer}
+button:hover{background:rgba(255,255,255,.15)}
+.hint{color:#888;padding:0 10px}
+#settings{margin-top:6px;background:rgba(24,24,32,.95);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:10px 12px;width:320px;max-height:520px;overflow-y:auto}
+#settings h3,#settings h4{margin:8px 0 4px}
+#settings label{display:block;color:#ccc;font-size:12px;margin:5px 0}
+#settings input{display:block;width:100%;margin-top:3px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:6px;color:#eee;padding:4px 8px}
+#settings button{background:rgba(255,255,255,.1);padding:3px 12px;font-size:12px;line-height:18px}
+.warn{color:#ffb74d;font-size:11px;margin:8px 0}
+.btns{display:flex;gap:8px}
+.ball .go{position:absolute;top:-3px;right:-5px;width:15px;height:15px;padding:0;border-radius:50%;font-size:10px;line-height:15px;text-align:center;background:rgba(40,40,50,.95);border:1px solid rgba(255,255,255,.25);color:#ddd}
+.ball .go:hover{background:#3a3a48;color:#fff}

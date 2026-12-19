@@ -1,0 +1,77 @@
+'use strict';
+// API 额度行：手动 grant/到期 + 可选 admin key 自动查本月花费。
+// admin key 只存本机 settings 文件，只发往对应官方域名，绝不打日志。
+function monthStartUnix(now = new Date()) {
+  return Math.floor(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) / 1000);
+}
+function parseOpenAiCosts(root) {
+  let total = 0;
+  for (const bucket of root?.data || []) {
+    for (const r of bucket?.results || []) {
+      const v = r?.amount?.value;
+      if (typeof v === 'number') total += v;
+    }
+  }
+  return total;
+}
+function parseAnthropicCosts(root) {
+  // amount 是以美分计的十进制字符串
+  let cents = 0;
+  for (const bucket of root?.data || []) {
+    for (const r of bucket?.results || []) {
+      const v = Number(r?.amount);
+      if (Number.isFinite(v)) cents += v;
+    }
+  }
+  return cents / 100;
+}
+async function fetchOpenAiSpend(adminKey, fetchImpl = fetch, now = new Date()) {
+  const start = monthStartUnix(now);
+  const url = `https://api.openai.com/v1/organization/costs?start_time=${start}&limit=31`;
+  const r = await fetchImpl(url, { headers: { authorization: `Bearer ${adminKey}` } });
+  if (!r.ok) throw new Error(`OpenAI costs ${r.status}`);
+  return parseOpenAiCosts(await r.json());
+}
+async function fetchAnthropicSpend(adminKey, fetchImpl = fetch, now = new Date()) {
+  const startIso = new Date(monthStartUnix(now) * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
+  const url = `https://api.anthropic.com/v1/organizations/cost_report?starting_at=${encodeURIComponent(startIso)}&bucket_width=1d&limit=31`;
+  for (const version of ['2023-06-01', '2026-10-21']) {
+    const r = await fetchImpl(url, { headers: { 'x-api-key': adminKey, 'anthropic-version': version } });
+    if (r.ok) return parseAnthropicCosts(await r.json());
+    if (r.status !== 400) throw new Error(`Anthropic cost_report ${r.status}`);
+  }
+  throw new Error('Anthropic cost_report 400');
+}
+// cfg: { grant, expiry, manualBalance, adminKey }
+async function creditSnapshot(provider, name, cfg, fetchSpend) {
+  const grant = Number(cfg?.grant) || 0;
+  const base = { provider, name, plan: null, email: null, manual: true, windows: [] };
+  if (cfg?.adminKey) {
+    try {
+      const spent = await fetchSpend(cfg.adminKey);
+      const remaining = Math.max(0, grant - spent);
+      return { ...base, state: 'ok', manual: false, note: `本月已花 $${spent.toFixed(2)} · 剩 $${remaining.toFixed(2)} / $${grant} · 到期 ${cfg.expiry || '-'}`,
+        windows: [{ key: 'credits', label: 'API 额度', usedPercent: grant > 0 ? Math.min(100, Math.round(spent / grant * 100)) : 0, resetsAt: null }] };
+    } catch (e) {
+      // 落回手动余额，只显示状态码不带 key
+      return { ...base, state: 'ok', note: `自动查询失败（${e.message}），显示手动余额 $${Number(cfg.manualBalance ?? grant).toFixed(2)} · 到期 ${cfg.expiry || '-'}`,
+        windows: [{ key: 'credits', label: 'API 额度（手动）', usedPercent: grant > 0 ? Math.min(100, Math.round((1 - (Number(cfg.manualBalance ?? grant)) / grant) * 100)) : 0, resetsAt: null }] };
+    }
+  }
+  const balance = Number(cfg?.manualBalance ?? grant);
+  return { ...base, state: 'ok', error: cfg?.wrongKey || null, note: `手动余额 $${balance.toFixed(2)} / $${grant} · 到期 ${cfg?.expiry || '-'}`,
+    windows: [{ key: 'credits', label: 'API 额度（手动）', usedPercent: grant > 0 ? Math.max(0, Math.min(100, Math.round((1 - balance / grant) * 100))) : 0, resetsAt: null }] };
+}
+async function fetchCredits(settings, fetchImpl = fetch) {
+  const c = settings?.credits || {};
+  // key 填错格子时按前缀自动归位：sk-admin- 是 OpenAI，sk-ant-admin 是 Anthropic
+  const oai = { ...(c.openai || {}) }, ant = { ...(c.claude || {}) };
+  const isOai = k => /^sk-admin-/.test(k || ''), isAnt = k => /^sk-ant-admin/.test(k || '');
+  if (isOai(ant.adminKey)) { if (!oai.adminKey) oai.adminKey = ant.adminKey; ant.adminKey = ''; ant.wrongKey = 'Claude 格子里填的是 OpenAI 的管理员 key（已拿去查 OpenAI）；Claude 要填 sk-ant-admin01- 开头的'; }
+  if (isAnt(oai.adminKey)) { if (!ant.adminKey) ant.adminKey = oai.adminKey; oai.adminKey = ''; oai.wrongKey = 'OpenAI 格子里填的是 Anthropic 的管理员 key（已拿去查 Claude）'; }
+  return Promise.all([
+    creditSnapshot('openai-credits', 'OpenAI API 额度', oai, k => fetchOpenAiSpend(k, fetchImpl)),
+    creditSnapshot('claude-credits', 'Claude API 额度', ant, k => fetchAnthropicSpend(k, fetchImpl))
+  ]);
+}
+module.exports = { fetchCredits, parseOpenAiCosts, parseAnthropicCosts, monthStartUnix };

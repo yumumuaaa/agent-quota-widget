@@ -1,0 +1,147 @@
+'use strict';
+const path = require('path');
+const fs = require('fs');
+const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, screen, safeStorage, shell } = require('electron');
+// 球右上角 ↗：只认这两个固定地址，渲染层只传名字
+const CONSOLES = {
+  'claude-credits': 'https://platform.claude.com/settings/billing',
+  'openai-credits': 'https://platform.openai.com/settings/organization/billing/overview'
+};
+const { fetchClaude } = require('./src/providers/claude');
+const { fetchCodex } = require('./src/providers/codex');
+const { fetchAntigravityProfiles } = require('./src/providers/antigravity');
+const { fetchCredits } = require('./src/providers/credits');
+const { museSnapshot } = require('./src/manual');
+
+const SIZE = { width: 520, height: 70 }; // 初始尺寸，渲染后按内容自动缩放
+const REFRESH_MS = 2 * 60 * 1000; // 数据 2 分钟刷新一次；界面倒计时每 30 秒自己走
+
+const DEFAULTS = {
+  position: null,
+  muse: { usedPercent: 0, resetAt: '', extraUsedPercent: 0, extraNote: '' },
+  credits: {
+    openai: { grant: 0, manualBalance: 0, expiry: '', adminKey: '' },
+    claude: { grant: 0, manualBalance: 0, expiry: '', adminKey: '' }
+  }
+};
+
+let win = null, tray = null, settings = structuredClone(DEFAULTS), settingsFile = null, timer = null;
+
+function loadSettings() {
+  settingsFile = path.join(app.getPath('userData'), 'settings.json');
+  try {
+    const saved = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
+    settings = {
+      ...structuredClone(DEFAULTS), ...saved,
+      muse: { ...DEFAULTS.muse, ...(saved.muse || {}) },
+      credits: {
+        openai: { ...DEFAULTS.credits.openai, ...(saved.credits?.openai || {}) },
+        claude: { ...DEFAULTS.credits.claude, ...(saved.credits?.claude || {}) }
+      }
+    };
+    let migrated = false;
+    for (const k of ['openai', 'claude']) {
+      const c = settings.credits[k];
+      if (c.adminKeyEnc) c.adminKey = dec(c.adminKeyEnc);
+      else if (c.adminKey) migrated = true; // 旧版明文 key：读进来，下面立刻加密重写
+      delete c.adminKeyEnc;
+    }
+    if (migrated) saveSettings();
+  } catch { /* 首次运行用默认值 */ }
+}
+// 管理员 key 用 Windows DPAPI（Electron safeStorage）加密后再落盘，文件里不留明文
+function enc(k) { return k && safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(k).toString('base64') : ''; }
+function dec(b) { try { return b ? safeStorage.decryptString(Buffer.from(b, 'base64')) : ''; } catch { return ''; } }
+function saveSettings() {
+  fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
+  const disk = structuredClone(settings);
+  for (const k of ['openai', 'claude']) {
+    const c = disk.credits[k];
+    c.adminKeyEnc = enc(c.adminKey || ''); delete c.adminKey;
+  }
+  fs.writeFileSync(settingsFile, JSON.stringify(disk, null, 2));
+}
+// 每小时用量：记下每个额度窗口的已用 % 随时间的变化（存本机，最多保留 3 小时），算最近一小时的速度
+let history = null;
+function historyFile() { return path.join(app.getPath('userData'), 'usage_history.json'); }
+function addRates(rows) {
+  if (!history) { try { history = JSON.parse(fs.readFileSync(historyFile(), 'utf8')); } catch { history = {}; } }
+  const t = Date.now();
+  for (const r of rows) for (const w of r.windows || []) {
+    const k = r.provider + '|' + w.key;
+    const h = (history[k] || []).filter(e => t - e.t < 3 * 3600e3);
+    // 窗口重置过（已用变少）就重新开始记
+    if (h.length && w.usedPercent < h[h.length - 1].u) h.length = 0;
+    h.push({ t, u: w.usedPercent });
+    history[k] = h;
+    const base = h.find(e => t - e.t <= 3600e3) || h[0];
+    const span = (t - base.t) / 3600e3;
+    w.perHour = span >= 10 / 60 ? +((w.usedPercent - base.u) / span).toFixed(1) : null; // 至少 10 分钟数据才算
+  }
+  try { fs.writeFileSync(historyFile(), JSON.stringify(history)); } catch { /* ignore */ }
+}
+async function refresh() {
+  const [claude, codex, antigravity, credits] = await Promise.all([
+    fetchClaude().catch(e => ({ provider: 'claude', name: 'Claude', state: 'error', windows: [], error: e.message })),
+    fetchCodex().catch(e => ({ provider: 'codex', name: 'Codex', state: 'error', windows: [], error: e.message })),
+    fetchAntigravityProfiles().catch(e => [{ provider: 'antigravity', name: 'Antigravity', state: 'error', windows: [], error: e.message }]),
+    fetchCredits(settings).catch(() => [])
+  ]);
+  const rows = [claude, codex, ...antigravity, museSnapshot(settings.muse), ...credits];
+  addRates(rows);
+  if (win && !win.isDestroyed()) win.webContents.send('rows', { rows, updatedAt: Date.now() });
+  // 开发自测：WIDGET_SNAPSHOT=路径 时，渲染后截一张图并退出
+  if (process.env.WIDGET_SNAPSHOT && win) setTimeout(async () => {
+    fs.writeFileSync(process.env.WIDGET_SNAPSHOT, (await win.capturePage()).toPNG()); app.quit();
+  }, 1500);
+  return rows;
+}
+function createWindow() {
+  const area = screen.getPrimaryDisplay().workArea;
+  const pos = settings.position || { x: area.x + area.width - SIZE.width - 16, y: area.y + 16 };
+  win = new BrowserWindow({
+    ...SIZE, ...pos, frame: false, transparent: true, alwaysOnTop: true,
+    resizable: false, skipTaskbar: true, hasShadow: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
+  });
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.loadFile(path.join(__dirname, 'renderer', 'widget.html'));
+  win.on('moved', () => { settings.position = win.getPosition() && { x: win.getPosition()[0], y: win.getPosition()[1] }; saveSettings(); });
+  win.webContents.once('did-finish-load', refresh);
+}
+function createTray() {
+  // 16x16 纯色图标（data URL），免带图片文件
+  const icon = nativeImage.createFromDataURL(
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAO0lEQVR42mP8z8DwHwwYGBgY/2H6/+cGBgYGJkZGJkZGJkZGJkZGRkZGRkZGRkZGRkZGRkZGRkZGRkAAAD//wMA6t0Q2wAAAABJRU5ErkJggg==');
+  tray = new Tray(icon);
+  tray.setToolTip('Agent 额度');
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: '显示/隐藏', click: () => (win.isVisible() ? win.hide() : win.show()) },
+    { label: '刷新', click: refresh },
+    { type: 'separator' },
+    { label: '退出', click: () => app.quit() }
+  ]));
+  tray.on('click', () => (win.isVisible() ? win.hide() : win.show()));
+}
+if (!app.requestSingleInstanceLock()) app.quit();
+app.whenReady().then(() => {
+  loadSettings();
+  createWindow();
+  createTray();
+  timer = setInterval(refresh, REFRESH_MS);
+});
+app.on('window-all-closed', e => e.preventDefault()); // 靠托盘退出
+ipcMain.handle('refresh', refresh);
+ipcMain.handle('open-console', (_e, provider) => { if (CONSOLES[provider]) shell.openExternal(CONSOLES[provider]); });
+ipcMain.handle('hide', () => win.hide());
+ipcMain.handle('resize', (_e, w, h) => {
+  if (!win || win.isDestroyed()) return;
+  w = Math.max(80, Math.min(900, Math.round(w))); h = Math.max(40, Math.min(700, Math.round(h)));
+  win.setResizable(true); win.setSize(w, h); win.setResizable(false);
+});
+ipcMain.handle('get-settings', () => settings);
+ipcMain.handle('save-settings', (_e, next) => {
+  settings = { ...settings, muse: next.muse, credits: next.credits };
+  saveSettings();
+  return refresh();
+});

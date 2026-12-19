@@ -1,0 +1,12 @@
+node_modules/
+dist/
+out/
+*.log
+.env
+.env.*
+settings.json
+usage_history.json
+claude_usage_cache.json
+snapshot.png
+*.bak
+*_bak/
