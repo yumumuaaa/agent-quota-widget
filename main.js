@@ -68,7 +68,7 @@ function addRates(rows) {
   if (!history) { try { history = JSON.parse(fs.readFileSync(historyFile(), 'utf8')); } catch { history = {}; } }
   const t = Date.now();
   for (const r of rows) for (const w of r.windows || []) {
-    const k = r.provider + '|' + w.key;
+    const k = r.provider + '|' + (r.email || '') + '|' + w.key; // 按账号分开记，切换账号不串数
     const h = (history[k] || []).filter(e => t - e.t < 3 * 3600e3);
     // 窗口重置过（已用变少）就重新开始记
     if (h.length && w.usedPercent < h[h.length - 1].u) h.length = 0;
