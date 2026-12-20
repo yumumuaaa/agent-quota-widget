@@ -181,7 +181,7 @@ ipcMain.handle('resize', (_e, w, h) => {
 });
 ipcMain.handle('get-settings', () => settings);
 ipcMain.handle('save-settings', (_e, next) => {
-  settings = { ...settings, muse: next.muse, credits: next.credits };
+  settings = { ...settings, muse: next.muse, credits: next.credits, claudeKeepAlive: !!next.claudeKeepAlive };
   saveSettings();
   return refresh();
 });

@@ -72,6 +72,7 @@ $('btn-settings').onclick = async () => {
   $('m-reset').value = s.muse.resetAt || '';
   $('m-extra-used').value = s.muse.extraUsedPercent;
   $('m-extra-note').value = s.muse.extraNote || '';
+  $('k-alive').checked = !!s.claudeKeepAlive;
   $('o-grant').value = s.credits.openai.grant;
   $('o-balance').value = s.credits.openai.manualBalance;
   $('o-expiry').value = s.credits.openai.expiry;
@@ -86,6 +87,7 @@ $('btn-settings').onclick = async () => {
 $('btn-cancel').onclick = () => { settingsEl.hidden = true; fit(); };
 $('btn-save').onclick = async () => {
   await window.widget.saveSettings({
+    claudeKeepAlive: $('k-alive').checked,
     muse: { usedPercent: Number($('m-used').value), resetAt: $('m-reset').value,
       extraUsedPercent: Number($('m-extra-used').value), extraNote: $('m-extra-note').value },
     credits: {

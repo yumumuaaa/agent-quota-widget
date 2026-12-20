@@ -21,3 +21,5 @@ button:hover{background:rgba(255,255,255,.15)}
 .btns{display:flex;gap:8px}
 .ball .go{position:absolute;top:-3px;right:-5px;width:15px;height:15px;padding:0;border-radius:50%;font-size:10px;line-height:15px;text-align:center;background:rgba(40,40,50,.95);border:1px solid rgba(255,255,255,.25);color:#ddd}
 .ball .go:hover{background:#3a3a48;color:#fff}
+#settings label.chk{display:flex;gap:6px;align-items:flex-start;line-height:1.4}
+#settings label.chk input{display:inline;width:auto;margin-top:2px}
