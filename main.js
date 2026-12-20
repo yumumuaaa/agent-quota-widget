@@ -7,7 +7,7 @@ const CONSOLES = {
   'claude-credits': 'https://platform.claude.com/settings/billing',
   'openai-credits': 'https://platform.openai.com/settings/organization/billing/overview'
 };
-const { fetchClaude } = require('./src/providers/claude');
+const { fetchClaude, claudeKeepAlive } = require('./src/providers/claude');
 const { fetchCodex } = require('./src/providers/codex');
 const { fetchAntigravityProfiles } = require('./src/providers/antigravity');
 const { fetchCredits } = require('./src/providers/credits');
@@ -22,6 +22,7 @@ const REFRESH_MS = 2 * 60 * 1000; // 数据 2 分钟刷新一次；界面倒计�
 
 const DEFAULTS = {
   position: null,
+  claudeKeepAlive: false,
   muse: { usedPercent: 0, resetAt: '', extraUsedPercent: 0, extraNote: '' },
   credits: {
     openai: { grant: 0, manualBalance: 0, expiry: '', adminKey: '' },
@@ -91,6 +92,9 @@ async function refresh() {
     fetchAntigravityProfiles().catch(e => [{ provider: 'antigravity', name: 'Antigravity', state: 'error', windows: [], error: e.message }]),
     fetchCredits(settings).catch(() => [])
   ]);
+  if (settings.claudeKeepAlive && /过期/.test(claude.error || '')) {
+    if (claudeKeepAlive()) setTimeout(refresh, 90e3); // 官方客户端刷新完再读一次
+  }
   const rows = [claude, codex, ...antigravity, museSnapshot(settings.muse), ...credits];
   addRates(rows);
   try { appendQuotaLog(app.getPath('userData'), rows); } catch { /* ignore */ }

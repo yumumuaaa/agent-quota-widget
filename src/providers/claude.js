@@ -88,8 +88,24 @@ async function fetchClaude(opts = {}) {
       if (cache?.windows?.length) { saveCache({ ...cache, retryAt }); return fromCache({ ...base, plan: r.plan }, cache, '用量接口限流，显示上次数据'); }
       saveCache({ at: 0, windows: [], retryAt });
     }
+    // 读不到（凭据过期、网络错误等）时，24 小时内的旧数据照样显示，悬停注明原因，不变成“!”
+    if (r.state !== 'ok' && !r.rateLimited && cache?.windows?.length && now - cache.at < 24 * 3600e3) {
+      return { ...fromCache({ ...base, plan: cache.plan || r.plan }, cache, '暂时读不到新数据'), error: r.error };
+    }
   }
   return r;
+}
+// 可选“保活”：Claude Code 只在被使用时才刷新自己的登录，平时只用桌面版/网页时，本机凭据约 7 小时后过期。
+// 打开后，凭据过期时让官方 claude 命令自己跑一句最小的请求（Haiku），由它刷新并保存登录；悬浮窗本身仍不碰令牌。
+// 每小时最多一次。
+let lastKeepAlive = 0;
+function claudeKeepAlive(now = Date.now()) {
+  if (now - lastKeepAlive < 3600e3) return false;
+  lastKeepAlive = now;
+  const { execFile } = require('child_process');
+  execFile('claude', ['-p', 'ok', '--model', 'claude-haiku-5-5'],
+    { windowsHide: true, timeout: 120000, shell: process.platform === 'win32', cwd: os.homedir() }, () => {});
+  return true;
 }
 async function fetchClaudeLive({ home = path.join(os.homedir(), '.claude'), fetchImpl = fetch, now = Date.now } = {}) {
   const base = { provider: 'claude', name: 'Claude', plan: null, email: null, windows: [] };
@@ -121,4 +137,4 @@ async function fetchClaudeLive({ home = path.join(os.homedir(), '.claude'), fetc
     return { ...base, state: 'error', error: `读取失败：${e.message}` };
   }
 }
-module.exports = { fetchClaude, parseClaudeUsage, parseCredentials, mergeCredentials };
+module.exports = { claudeKeepAlive, fetchClaude, parseClaudeUsage, parseCredentials, mergeCredentials };
