@@ -94,11 +94,31 @@ function mdTask(f) {
   return { title: title || path.basename(f.p), cwd: '', model, how: '脚本' };
 }
 
+// 正在运行的 codex 进程的启动时间（毫秒）。codex exec 跑长命令时会十几分钟不写日志，
+// 所以日志文件名里的启动时间能对上一个活着的进程，也算正在跑。
+function liveCodexStarts() {
+  if (process.platform !== 'win32') return [];
+  try {
+    const out = require('child_process').execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      "Get-CimInstance Win32_Process -Filter \"Name='codex.exe'\" | ForEach-Object { [DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() }"],
+      { encoding: 'utf8', windowsHide: true, timeout: 20e3 });
+    return out.split(/\s+/).map(Number).filter(Boolean);
+  } catch { return []; }
+}
+function rolloutStart(p) {
+  const m = /rollout-(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})/.exec(path.basename(p));
+  return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() : 0;
+}
+let LIVE = [];
+const isLive = f => { const t = rolloutStart(f.p); return !!t && LIVE.some(s => Math.abs(s - t) <= 15e3); };
+
 function collect(sources, now) {
   const items = [];
   for (const s of sources) {
-    for (const f of recentFiles(s.dir, s.match, now - RECENT_MS)) {
-      try { items.push({ ...s.read(f), label: s.label, mtime: f.mtime, active: now - f.mtime <= ACTIVE_MS }); } catch { /* 读不了就跳过 */ }
+    for (const f of recentFiles(s.dir, s.match, now - 6 * RECENT_MS)) {
+      const live = isLive(f);
+      if (!live && f.mtime < now - RECENT_MS) continue;
+      try { items.push({ ...s.read(f), label: s.label, mtime: f.mtime, active: live || now - f.mtime <= ACTIVE_MS }); } catch { /* 读不了就跳过 */ }
     }
   }
   items.sort((a, b) => b.mtime - a.mtime);
@@ -114,7 +134,8 @@ function collect(sources, now) {
 }
 
 // 返回 { provider: {active, recent, items} }，provider 和悬浮球一一对应
-function scanTasks({ home = os.homedir(), apiLogDirs = [], now = Date.now() } = {}) {
+function scanTasks({ home = os.homedir(), apiLogDirs = [], now = Date.now(), liveStarts = liveCodexStarts() } = {}) {
+  LIVE = liveStarts;
   const codexHome = process.env.CODEX_HOME || path.join(home, '.codex');
   const profiles = process.env.AGENT_PROFILES_DIR || path.join(home, '.agent_profiles');
   const jsonl = n => n.endsWith('.jsonl');

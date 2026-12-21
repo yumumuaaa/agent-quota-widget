@@ -3,6 +3,11 @@
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-21
+
+### 修复
+- 后台任务：`codex exec` 跑长命令时会十几分钟不写会话日志，之前因此被当成已结束而不显示。现在会核对正在运行的 codex 进程，日志文件的启动时间能对上活着的进程就算正在跑。
+
 ## [0.2.0] - 2026-12-21
 
 ### 新增
@@ -34,6 +39,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ---
 
+## [0.2.1] - 2026-12-21 (English)
+
+### Fixed
+- Background tasks: `codex exec` can go quiet in its session log for many minutes during long commands, so it was wrongly hidden as finished. Sessions whose start time matches a live codex process now count as running.
+
 ## [0.2.0] - 2026-12-21 (English)
 
 ### Added
@@ -63,5 +73,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - First public release: read-only quota floating balls for Windows covering Claude, Codex, Antigravity (multi-profile), Muse (manual) and OpenAI / Claude API balances.
 - Read-only by design: never refreshes or writes back tokens or credentials; admin keys are stored with Windows encryption.
 
+[0.2.1]: https://github.com/yumumuaaa/agent-quota-widget/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/yumumuaaa/agent-quota-widget/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/yumumuaaa/agent-quota-widget/releases/tag/v0.1.0
