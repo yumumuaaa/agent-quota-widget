@@ -205,7 +205,7 @@ function ensureTip() {
   if (tip && !tip.isDestroyed()) return tip;
   tip = new BrowserWindow({ width: 360, height: 100, show: false, frame: false, transparent: true, alwaysOnTop: true, resizable: false,
     skipTaskbar: true, hasShadow: false, focusable: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false } });
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
   tip.setAlwaysOnTop(true, 'screen-saver'); tip.setIgnoreMouseEvents(true);
   tip.loadFile(path.join(__dirname, 'renderer', 'tip.html'));
   return tip;
@@ -216,7 +216,7 @@ ipcMain.handle('tip-show', (_e, d) => {
   const t = ensureTip();
   const b = win.getContentBounds();
   tipAnchor = { x: b.x + d.rect.x, y: b.y + d.rect.y, w: d.rect.w, h: d.rect.h, barTop: b.y, barBottom: b.y + b.height };
-  const send = () => t.webContents.send('tip', { quota: d.quota, color: d.color, tasks: row ? row.tasks : null });
+  const send = () => t.webContents.send('tip', { quota: d.quota, color: d.color, updated: d.updated, tasks: row ? row.tasks : null });
   if (t.webContents.isLoading()) t.webContents.once('did-finish-load', send); else send();
 });
 ipcMain.handle('tip-hide', () => { clearTimeout(tipHideTimer); tipHideTimer = setTimeout(() => { if (tip && !tip.isDestroyed()) tip.hide(); }, 120); });

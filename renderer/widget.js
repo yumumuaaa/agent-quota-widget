@@ -55,10 +55,10 @@ function fit() {
 }
 function render({ rows, updatedAt }) {
   document.getElementById('balls').innerHTML = rows.map(ball).join('');
-  document.getElementById('bar').title = new Date(updatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) + ' 更新';
+  updatedText = new Date(updatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) + ' 更新';
   fit();
 }
-let last = null;
+let last = null, updatedText = '';
 window.widget.onRows(d => { last = d; render(d); });
 setInterval(() => { if (last) render(last); }, 30000); // 倒计时自动走
 document.getElementById('balls').addEventListener('click', e => { const b = e.target.closest('.go'); if (b) window.widget.openConsole(b.dataset.p); });
@@ -68,7 +68,7 @@ ballsEl.addEventListener('mouseover', e => {
   const b = e.target.closest('.ball'); if (!b || e.target.closest('.go')) return;
   if (b === ballsEl._hover) return; ballsEl._hover = b;
   const r = b.getBoundingClientRect();
-  window.widget.showTip({ provider: b.dataset.p, color: b.dataset.c, quota: b.dataset.tip, rect: { x: r.left, y: r.top, w: r.width, h: r.height } });
+  window.widget.showTip({ provider: b.dataset.p, color: b.dataset.c, quota: b.dataset.tip, updated: updatedText, rect: { x: r.left, y: r.top, w: r.width, h: r.height } });
 });
 ballsEl.addEventListener('mouseout', e => {
   const b = e.target.closest('.ball'); if (!b || (e.relatedTarget && b.contains(e.relatedTarget))) return;

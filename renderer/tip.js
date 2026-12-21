@@ -8,10 +8,10 @@ const total = t => t.in + t.cache + t.out;
 const split = t => `输入 ${fmtTok(t.in)} · 缓存 ${fmtTok(t.cache)} · 输出 ${fmtTok(t.out)}`;
 const base = p => String(p || '').split(/[\\/]/).pop();
 
-function render({ quota, color, tasks }) {
+function render({ quota, color, tasks, updated }) {
   const now = Date.now();
   const [first, ...rest] = String(quota || '').split('\n');
-  let h = `<div class="head" style="color:${esc(color)}">${esc(first)}</div>`;
+  let h = `<div class="head" style="color:${esc(color)}">${esc(first)}${updated ? `<span class="upd">${esc(updated)}</span>` : ''}</div>`;
   if (rest.length) h += `<div class="q">${esc(rest.join('\n'))}</div>`;
   const t = tasks;
   if (t) {
@@ -37,6 +37,7 @@ function render({ quota, color, tasks }) {
   }
   const el = document.getElementById('tip');
   el.innerHTML = h;
-  requestAnimationFrame(() => { const r = el.getBoundingClientRect(); window.widget.tipSize(r.width + 2, r.height + 2); });
+  // 提示窗隐藏时 requestAnimationFrame 不触发，所以同步量尺寸
+  const r = el.getBoundingClientRect(); window.widget.tipSize(r.width + 2, r.height + 2);
 }
 window.widget.onTip(render);

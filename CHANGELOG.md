@@ -3,6 +3,12 @@
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] - 2026-12-21
+
+### 修复
+- 悬停提示窗只出现一次：提示窗隐藏后页面里的 `requestAnimationFrame` 不再触发，量不到尺寸就一直不显示。改成同步量尺寸，并关掉提示窗的后台节流。
+- 工具条上「xx:xx 更新」的系统提示会盖住球的提示，已去掉，更新时间改写在提示窗右上角。
+
 ## [0.4.0] - 2026-12-21
 
 ### 改进
@@ -57,6 +63,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ---
 
+## [0.4.1] - 2026-12-21 (English)
+
+### Fixed
+- The hover tooltip showed only once: `requestAnimationFrame` doesn't fire in the hidden tooltip window, so it never got its size again. It now measures synchronously, with background throttling off.
+- The bar's native "updated at" tooltip covered the ball tooltip; it's gone, and the update time now sits in the tooltip's top-right corner.
+
 ## [0.4.0] - 2026-12-21 (English)
 
 ### Changed
@@ -109,6 +121,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - First public release: read-only quota floating balls for Windows covering Claude, Codex, Antigravity (multi-profile), Muse (manual) and OpenAI / Claude API balances.
 - Read-only by design: never refreshes or writes back tokens or credentials; admin keys are stored with Windows encryption.
 
+[0.4.1]: https://github.com/yumumuaaa/agent-quota-widget/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/yumumuaaa/agent-quota-widget/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/yumumuaaa/agent-quota-widget/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/yumumuaaa/agent-quota-widget/compare/v0.2.0...v0.2.1
