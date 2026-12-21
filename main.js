@@ -16,12 +16,15 @@ const { apiSpend } = require('./src/providers/credits');
 const { buildReport, latestReport, appendQuotaLog } = require('./src/report');
 const { execFile } = require('child_process');
 const REPORT_EVERY_MS = 24 * 3600e3;
+const { tasksText } = require('./src/tasks');
+const TASKS_MS = 60e3;
 
 const SIZE = { width: 520, height: 70 }; // 初始尺寸，渲染后按内容自动缩放
 const REFRESH_MS = 2 * 60 * 1000; // 数据 2 分钟刷新一次；界面倒计时每 30 秒自己走
 
 const DEFAULTS = {
   position: null,
+  apiLogDirs: '',
   claudeKeepAlive: false,
   muse: { usedPercent: 0, resetAt: '', extraUsedPercent: 0, extraNote: '' },
   credits: {
@@ -98,12 +101,29 @@ async function refresh() {
   const rows = [claude, codex, ...antigravity, museSnapshot(settings.muse), ...credits];
   addRates(rows);
   try { appendQuotaLog(app.getPath('userData'), rows); } catch { /* ignore */ }
-  if (win && !win.isDestroyed()) win.webContents.send('rows', { rows, updatedAt: Date.now() });
+  lastRows = rows; lastUpdated = Date.now();
+  sendRows();
   // 开发自测：WIDGET_SNAPSHOT=路径 时，渲染后截一张图并退出
   if (process.env.WIDGET_SNAPSHOT && win) setTimeout(async () => {
     fs.writeFileSync(process.env.WIDGET_SNAPSHOT, (await win.capturePage()).toPNG()); app.quit();
   }, 1500);
   return rows;
+}
+// 后台任务：低优先级子进程每分钟扫一次最近有动静的会话日志，结果挂到各球的悬停提示上
+let lastRows = null, lastUpdated = 0, taskTexts = {}, tasksBusy = false;
+function sendRows() {
+  if (!lastRows || !win || win.isDestroyed()) return;
+  for (const r of lastRows) r.tasks = taskTexts[r.provider] || null;
+  win.webContents.send('rows', { rows: lastRows, updatedAt: lastUpdated });
+}
+function scanTasksNow() {
+  if (tasksBusy) return; tasksBusy = true;
+  execFile(process.execPath, [path.join(__dirname, 'src', 'tasks.js'), String(settings.apiLogDirs || '')],
+    { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true, timeout: 60e3, maxBuffer: 4 << 20 }, (err, out) => {
+      tasksBusy = false;
+      if (err) return;
+      try { const t = JSON.parse(out); taskTexts = {}; for (const [k, v] of Object.entries(t)) taskTexts[k] = tasksText(v); sendRows(); } catch { /* ignore */ }
+    });
 }
 // 日报：扫描本机会话日志放在低优先级子进程里跑，不卡界面
 function scanLogs() {
@@ -168,6 +188,7 @@ app.whenReady().then(() => {
   createTray();
   timer = setInterval(refresh, REFRESH_MS);
   setTimeout(reportTick, 60e3); setInterval(reportTick, 3600e3);
+  setTimeout(scanTasksNow, 3000); setInterval(scanTasksNow, TASKS_MS);
 });
 app.on('window-all-closed', e => e.preventDefault()); // 靠托盘退出
 ipcMain.handle('refresh', refresh);
@@ -181,7 +202,7 @@ ipcMain.handle('resize', (_e, w, h) => {
 });
 ipcMain.handle('get-settings', () => settings);
 ipcMain.handle('save-settings', (_e, next) => {
-  settings = { ...settings, muse: next.muse, credits: next.credits, claudeKeepAlive: !!next.claudeKeepAlive };
+  settings = { ...settings, muse: next.muse, credits: next.credits, claudeKeepAlive: !!next.claudeKeepAlive, apiLogDirs: String(next.apiLogDirs || '') };
   saveSettings();
   return refresh();
 });

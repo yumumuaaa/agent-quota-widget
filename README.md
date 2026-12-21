@@ -29,6 +29,14 @@ Windows 桌面上的一排小球，一眼看完各家 AI 编程助手还剩多�
 - Admin Key 用 Windows DPAPI（Electron `safeStorage`）加密后才落盘。
 - Claude 用量接口限频较严：两次真实查询至少隔 4 分钟，结果缓存在本地；被限流时显示上次的数据并退避。
 
+### 悬停看后台任务
+
+鼠标停在球上，除了额度，还会列出这家最近 1 小时的后台任务（● 进行中 / ○ 最后活动时间）：任务第一句、来源（命令行 / 桌面 / 子任务合并计数）、工作目录、模型。数据来自本机会话日志的文件头尾，低优先级子进程每分钟扫一次：
+
+- Claude：`~/.claude/projects`；Codex：`CODEX_HOME/sessions`（只看今天和昨天）；Antigravity：各 `brain/*/…/transcript.jsonl`
+- OpenAI $ 球：`~/.agent_profiles/codex*` 这类 API key 配置下的 Codex 任务
+- Claude $ 球：⚙ 里填的「API 脚本任务日志目录」（每次会话一份 .md/.jsonl，标题取「## 任务」下第一行）。直接调 API 的脚本本机没有统一记录，不写日志就看不到。
+
 ### 24 小时日报
 
 每 24 小时自动生成一份 HTML 报告（工具栏 ▤ 打开最新一份；托盘菜单可立即生成最近 24 小时 / 7 天 / 30 天），内容：
@@ -96,6 +104,10 @@ A row of small floating balls on the Windows desktop showing how much quota your
 - Tokens go only to each vendor's official domain. No telemetry, no third-party servers, keys are never printed or logged.
 - Admin keys are encrypted with Windows DPAPI (Electron `safeStorage`) before being written to disk.
 - The Claude usage endpoint is strictly rate-limited: live calls are at least 4 minutes apart and cached; on HTTP 429 it shows the last result and backs off.
+
+### Background tasks on hover
+
+Hovering a ball also lists that tool's background tasks from the last hour (● running / ○ last activity): the first line of the task, how it was started (CLI / desktop, sub-sessions merged), working folder and model. A low-priority child process reads only the head and tail of recent local session logs once a minute (Claude `~/.claude/projects`, Codex `CODEX_HOME/sessions` for today and yesterday, Antigravity `brain/*/…/transcript.jsonl`). The OpenAI $ ball shows Codex tasks from API-key profiles (`~/.agent_profiles/codex*`); the Claude $ ball shows sessions from the optional "API script log folders" set in ⚙. Raw API calls from your own scripts are invisible unless they write such logs.
 
 ### Daily report
 

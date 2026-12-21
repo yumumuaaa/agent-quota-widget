@@ -36,7 +36,7 @@ function ball(r) {
     .concat(wins.map(w => `${w.label}：剩 ${100 - w.usedPercent}%` +
       (w.perHour != null ? ` · 每小时用 ${w.perHour}%` : ' · 每小时用量统计中') +
       (w.resetsAt ? `\n    重置：${countdown(w.resetsAt).replace(' · ', ' 后，')}` : '')))
-    .concat(r.note ? [r.note] : []).concat(r.error ? ['⚠ ' + r.error] : []).join('\n');
+    .concat(r.note ? [r.note] : []).concat(r.error ? ['⚠ ' + r.error] : []).concat(r.tasks ? ['', r.tasks] : []).join('\n');
   return `<div class="ball" title="${esc(tip)}">
     <svg width="46" height="46" viewBox="0 0 46 46">
       <circle cx="23" cy="23" r="19" fill="${color}1a" stroke="rgba(255,255,255,.10)" stroke-width="4"/>
@@ -73,6 +73,7 @@ $('btn-settings').onclick = async () => {
   $('m-extra-used').value = s.muse.extraUsedPercent;
   $('m-extra-note').value = s.muse.extraNote || '';
   $('k-alive').checked = !!s.claudeKeepAlive;
+  $('api-logs').value = s.apiLogDirs || '';
   $('o-grant').value = s.credits.openai.grant;
   $('o-balance').value = s.credits.openai.manualBalance;
   $('o-expiry').value = s.credits.openai.expiry;
@@ -88,6 +89,7 @@ $('btn-cancel').onclick = () => { settingsEl.hidden = true; fit(); };
 $('btn-save').onclick = async () => {
   await window.widget.saveSettings({
     claudeKeepAlive: $('k-alive').checked,
+    apiLogDirs: $('api-logs').value.trim(),
     muse: { usedPercent: Number($('m-used').value), resetAt: $('m-reset').value,
       extraUsedPercent: Number($('m-extra-used').value), extraNote: $('m-extra-note').value },
     credits: {
