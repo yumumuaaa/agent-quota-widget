@@ -114,18 +114,18 @@ const isLive = f => { const t = rolloutStart(f.p); return !!t && LIVE.some(s => 
 
 // 每个会话的开始时间和 token 消耗：按字节偏移增量读，结果存在缓存文件里，下一轮只读新增部分
 let CACHE = {};
-const zero = () => ({ in: 0, cache: 0, out: 0 });
+const zero = () => ({ in: 0, cache: 0, cw: 0, out: 0 }); // cache = 缓存读，cw = 缓存写
 function accLine(kind, c, l) {
   if (kind === 'claude') {
     if (!l.includes('"usage"') || !l.includes('"assistant"')) return;
     const j = parse(l); const m = j?.message; const u = m?.usage; if (!u) return;
     if (m.id && m.id === c.last) return; c.last = m.id;
-    c.tok.in += u.input_tokens || 0; c.tok.cache += (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0); c.tok.out += u.output_tokens || 0;
+    c.tok.in += u.input_tokens || 0; c.tok.cache += u.cache_read_input_tokens || 0; c.tok.cw += u.cache_creation_input_tokens || 0; c.tok.out += u.output_tokens || 0;
   } else if (kind === 'codex') {
     if (!l.includes('"token_count"')) return;
     const u = parse(l)?.payload?.info?.total_token_usage; if (!u) return;
     // 累计值，取最新一条
-    c.tok = { in: (u.input_tokens || 0) - (u.cached_input_tokens || 0), cache: u.cached_input_tokens || 0, out: u.output_tokens || 0 };
+    c.tok = { in: (u.input_tokens || 0) - (u.cached_input_tokens || 0), cache: u.cached_input_tokens || 0, cw: 0, out: u.output_tokens || 0 };
   } else if (kind === 'agy') {
     if (!l.includes('PLANNER_RESPONSE')) return;
     const j = parse(l); if (!j) return;
@@ -177,13 +177,13 @@ function collect(sources, now) {
     const g = groups.find(x => x.label === i.label && x.title === i.title && x.cwd === i.cwd);
     if (g) {
       g.n++; g.active = g.active || i.active; g.start = Math.min(g.start, i.start); g.mtime = Math.max(g.mtime, i.mtime);
-      for (const k of ['in', 'cache', 'out']) g.tok[k] += i.tok[k];
+      for (const k of ['in', 'cache', 'cw', 'out']) g.tok[k] += i.tok[k];
     } else groups.push({ ...i, how: i.how.replace(/·子(任务| Agent)$/, ''), n: 1 });
   }
   const live = groups.filter(i => i.active), done = groups.filter(i => !i.active);
   // 已结束的消耗合并成一行
   const endedTok = zero(); let endedMs = 0;
-  for (const i of done) { for (const k of ['in', 'cache', 'out']) endedTok[k] += i.tok[k]; endedMs += Math.max(0, i.mtime - i.start); }
+  for (const i of done) { for (const k of ['in', 'cache', 'cw', 'out']) endedTok[k] += i.tok[k]; endedMs += Math.max(0, i.mtime - i.start); }
   return { active: live.length, ended: done.length, items: live.slice(0, MAX_ITEMS), past: done.slice(0, MAX_ITEMS), endedTok, endedMs };
 }
 
@@ -255,7 +255,7 @@ module.exports = { scanTasks, tasksText, dur, fmtTok, codexTask, claudeTask, agy
 // 低优先级子进程入口：node tasks.js <apiLogDir;apiLogDir>，结果 JSON 打到 stdout
 if (require.main === module) {
   try { os.setPriority(os.constants.priority.PRIORITY_LOW); } catch { /* ignore */ }
-  const cacheFile = process.argv[3] ? path.join(process.argv[3], 'task_usage_cache.json') : '';
+  const cacheFile = process.argv[3] ? path.join(process.argv[3], 'task_usage_cache2.json') : '';
   try { if (cacheFile) CACHE = JSON.parse(fs.readFileSync(cacheFile, 'utf8')); } catch { CACHE = {}; }
   const res = scanTasks({ apiLogDirs: (process.argv[2] || '').split(';') });
   // 只留最近 1 天用到的条目，缓存不会无限长

@@ -20,3 +20,4 @@ html, body { margin: 0; background: transparent; overflow: hidden; }
 .empty { color: #8c8c8c; margin-top: 4px; }
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #4caf50; margin-right: 6px; vertical-align: 1px; box-shadow: 0 0 6px #4caf50; }
 .upd { float: right; margin-left: 14px; color: #777; font-weight: 400; font-size: 11px; }
+.hit { background: rgba(66, 165, 245, .18); color: #7cc4ff; }

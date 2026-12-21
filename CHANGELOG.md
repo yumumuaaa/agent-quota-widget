@@ -3,6 +3,12 @@
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-21
+
+### 新增
+- 悬停提示的消耗里加了「缓存命中」蓝色标签：缓存读 ÷ 全部输入（普通输入 + 缓存读 + 缓存写）。正在运行的每个任务和已结束的合计各算一个。
+- Claude 的缓存读和缓存写分开记（以前合在一起），拆分小字里分别显示。
+
 ## [0.4.1] - 2026-12-21
 
 ### 修复
@@ -63,6 +69,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ---
 
+## [0.5.0] - 2026-12-21 (English)
+
+### Added
+- A blue "cache hit" chip in the tooltip's token use: cache reads ÷ all input (plain input + cache reads + cache writes), for each running task and for the finished-tasks total.
+- Claude cache reads and cache writes are now counted separately and shown in the breakdown.
+
 ## [0.4.1] - 2026-12-21 (English)
 
 ### Fixed
@@ -121,6 +133,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - First public release: read-only quota floating balls for Windows covering Claude, Codex, Antigravity (multi-profile), Muse (manual) and OpenAI / Claude API balances.
 - Read-only by design: never refreshes or writes back tokens or credentials; admin keys are stored with Windows encryption.
 
+[0.5.0]: https://github.com/yumumuaaa/agent-quota-widget/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/yumumuaaa/agent-quota-widget/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/yumumuaaa/agent-quota-widget/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/yumumuaaa/agent-quota-widget/compare/v0.2.1...v0.3.0
