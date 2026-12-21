@@ -108,7 +108,9 @@ function collect(sources, now) {
     const g = groups.find(x => x.label === i.label && x.title === i.title && x.cwd === i.cwd);
     if (g) { g.n++; g.active = g.active || i.active; } else groups.push({ ...i, how: i.how.replace(/·子(任务| Agent)$/, ''), n: 1 });
   }
-  return { active: groups.filter(i => i.active).length, recent: groups.length, items: groups.slice(0, MAX_ITEMS) };
+  // yu 12-21：写完的不显示，只列正在跑的
+  const live = groups.filter(i => i.active);
+  return { active: live.length, recent: groups.length, items: live.slice(0, MAX_ITEMS) };
 }
 
 // 返回 { provider: {active, recent, items} }，provider 和悬浮球一一对应
@@ -154,12 +156,12 @@ function scanTasks({ home = os.homedir(), apiLogDirs = [], now = Date.now() } = 
 function ago(ms) { const m = Math.round(ms / 60e3); return m < 1 ? '刚刚' : m < 60 ? `${m} 分钟前` : `${Math.round(m / 60)} 小时前`; }
 // 拼成悬停文字（中文）
 function tasksText(t, now = Date.now()) {
-  if (!t || !t.recent) return '后台任务：最近 1 小时没有';
-  const head = `后台任务：进行中 ${t.active} 个${t.recent > t.active ? `，1 小时内 ${t.recent} 个` : ''}`;
+  if (!t || !t.active) return '后台任务：没有正在跑的';
+  const head = `后台任务：正在跑 ${t.active} 个`;
   const rows = t.items.map(i => {
     const where = i.cwd ? path.basename(i.cwd) : '';
     const meta = [i.how, where, i.model].filter(Boolean).join(' · ');
-    return `  ${i.active ? '●' : '○'} ${i.title}${i.n > 1 ? `（${i.n} 个会话）` : ''}\n     ${meta ? meta + ' · ' : ''}${i.active ? '进行中 · ' : '最后活动 '}${ago(now - i.mtime)}`;
+    return `  ● ${i.title}${i.n > 1 ? `（${i.n} 个会话）` : ''}\n     ${meta ? meta + ' · ' : ''}最后动静 ${ago(now - i.mtime)}`;
   });
   return [head, ...rows].join('\n');
 }

@@ -31,7 +31,7 @@ Windows 桌面上的一排小球，一眼看完各家 AI 编程助手还剩多�
 
 ### 悬停看后台任务
 
-鼠标停在球上，除了额度，还会列出这家最近 1 小时的后台任务（● 进行中 / ○ 最后活动时间）：任务第一句、来源（命令行 / 桌面 / 子任务合并计数）、工作目录、模型。数据来自本机会话日志的文件头尾，低优先级子进程每分钟扫一次：
+鼠标停在球上，除了额度，还会列出这家正在跑的后台任务（5 分钟内还有动静，写完的不显示）：任务第一句、来源（命令行 / 桌面 / 子任务合并计数）、工作目录、模型。数据来自本机会话日志的文件头尾，低优先级子进程每分钟扫一次：
 
 - Claude：`~/.claude/projects`；Codex：`CODEX_HOME/sessions`（只看今天和昨天）；Antigravity：各 `brain/*/…/transcript.jsonl`
 - OpenAI $ 球：`~/.agent_profiles/codex*` 这类 API key 配置下的 Codex 任务
@@ -107,7 +107,7 @@ A row of small floating balls on the Windows desktop showing how much quota your
 
 ### Background tasks on hover
 
-Hovering a ball also lists that tool's background tasks from the last hour (● running / ○ last activity): the first line of the task, how it was started (CLI / desktop, sub-sessions merged), working folder and model. A low-priority child process reads only the head and tail of recent local session logs once a minute (Claude `~/.claude/projects`, Codex `CODEX_HOME/sessions` for today and yesterday, Antigravity `brain/*/…/transcript.jsonl`). The OpenAI $ ball shows Codex tasks from API-key profiles (`~/.agent_profiles/codex*`); the Claude $ ball shows sessions from the optional "API script log folders" set in ⚙. Raw API calls from your own scripts are invisible unless they write such logs.
+Hovering a ball also lists that tool's running background tasks (activity in the last 5 minutes; finished ones are hidden): the first line of the task, how it was started (CLI / desktop, sub-sessions merged), working folder and model. A low-priority child process reads only the head and tail of recent local session logs once a minute (Claude `~/.claude/projects`, Codex `CODEX_HOME/sessions` for today and yesterday, Antigravity `brain/*/…/transcript.jsonl`). The OpenAI $ ball shows Codex tasks from API-key profiles (`~/.agent_profiles/codex*`); the Claude $ ball shows sessions from the optional "API script log folders" set in ⚙. Raw API calls from your own scripts are invisible unless they write such logs.
 
 ### Daily report
 
@@ -153,6 +153,10 @@ npm test
 ```
 
 ---
+
+## 更新日志 / Changelog
+
+见 / See [CHANGELOG.md](CHANGELOG.md).
 
 ## License / Acknowledgements
 
