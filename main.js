@@ -118,7 +118,7 @@ function sendRows() {
 }
 function scanTasksNow() {
   if (tasksBusy) return; tasksBusy = true;
-  execFile(process.execPath, [path.join(__dirname, 'src', 'tasks.js'), String(settings.apiLogDirs || '')],
+  execFile(process.execPath, [path.join(__dirname, 'src', 'tasks.js'), String(settings.apiLogDirs || ''), app.getPath('userData')],
     { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true, timeout: 60e3, maxBuffer: 4 << 20 }, (err, out) => {
       tasksBusy = false;
       if (err) return;

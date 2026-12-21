@@ -3,6 +3,16 @@
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-21
+
+### 新增
+- 悬停任务列表分成两段：「正在运行」和「过去 1 小时结束」，各最多列 6 条。
+- 每条写运行了多久（正在运行的写「已运行」，结束的写「运行 X 分钟 · Y 分钟前结束」）和 token 消耗（合计，以及输入 / 缓存 / 输出）。子任务的消耗合进主任务。
+- 消耗按字节偏移增量读取，结果缓存在 `task_usage_cache.json`，只保留最近 1 天用到的条目。
+
+### 修复
+- Windows 上正在写入的日志文件，修改时间会停在打开那一刻，导致任务被误判为早已结束、时长算短。现在以日志记录里的时间为准。
+
 ## [0.2.1] - 2026-12-21
 
 ### 修复
@@ -39,6 +49,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ---
 
+## [0.3.0] - 2026-12-21 (English)
+
+### Added
+- The hover task list is split into "running" and "finished in the last hour", up to 6 entries each.
+- Each entry shows how long it ran ("running for" / "ran X min · ended Y min ago") and its token use (total, plus input / cache / output). Sub-session usage is added to the parent task.
+- Usage is read incrementally by byte offset and cached in `task_usage_cache.json`, keeping only entries used in the last day.
+
+### Fixed
+- On Windows, a log file that is still open keeps the modification time from when it was opened, so tasks looked finished long ago with too-short durations. Times now come from the records inside the log.
+
 ## [0.2.1] - 2026-12-21 (English)
 
 ### Fixed
@@ -73,6 +93,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - First public release: read-only quota floating balls for Windows covering Claude, Codex, Antigravity (multi-profile), Muse (manual) and OpenAI / Claude API balances.
 - Read-only by design: never refreshes or writes back tokens or credentials; admin keys are stored with Windows encryption.
 
+[0.3.0]: https://github.com/yumumuaaa/agent-quota-widget/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/yumumuaaa/agent-quota-widget/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/yumumuaaa/agent-quota-widget/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/yumumuaaa/agent-quota-widget/releases/tag/v0.1.0
