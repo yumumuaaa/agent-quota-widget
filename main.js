@@ -16,7 +16,6 @@ const { apiSpend } = require('./src/providers/credits');
 const { buildReport, latestReport, appendQuotaLog } = require('./src/report');
 const { execFile } = require('child_process');
 const REPORT_EVERY_MS = 24 * 3600e3;
-const { tasksText } = require('./src/tasks');
 const TASKS_MS = 60e3;
 
 const SIZE = { width: 520, height: 70 }; // 初始尺寸，渲染后按内容自动缩放
@@ -110,10 +109,10 @@ async function refresh() {
   return rows;
 }
 // 后台任务：低优先级子进程每分钟扫一次最近有动静的会话日志，结果挂到各球的悬停提示上
-let lastRows = null, lastUpdated = 0, taskTexts = {}, tasksBusy = false;
+let lastRows = null, lastUpdated = 0, taskRaw = {}, tasksBusy = false;
 function sendRows() {
   if (!lastRows || !win || win.isDestroyed()) return;
-  for (const r of lastRows) r.tasks = taskTexts[r.provider] || null;
+  for (const r of lastRows) r.tasks = taskRaw[r.provider] || null;
   win.webContents.send('rows', { rows: lastRows, updatedAt: lastUpdated });
 }
 function scanTasksNow() {
@@ -122,7 +121,7 @@ function scanTasksNow() {
     { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true, timeout: 60e3, maxBuffer: 4 << 20 }, (err, out) => {
       tasksBusy = false;
       if (err) return;
-      try { const t = JSON.parse(out); taskTexts = {}; for (const [k, v] of Object.entries(t)) taskTexts[k] = tasksText(v); sendRows(); } catch { /* ignore */ }
+      try { taskRaw = JSON.parse(out); sendRows(); } catch { /* ignore */ }
     });
 }
 // 日报：扫描本机会话日志放在低优先级子进程里跑，不卡界面
@@ -199,6 +198,38 @@ ipcMain.handle('resize', (_e, w, h) => {
   if (!win || win.isDestroyed()) return;
   w = Math.max(80, Math.min(900, Math.round(w))); h = Math.max(40, Math.min(700, Math.round(h)));
   win.setResizable(true); win.setSize(w, h); win.setResizable(false);
+});
+// 悬停提示：自绘的小窗口（系统提示不能高亮），贴在球的下方，放不下就放上方
+let tip = null, tipAnchor = null, tipHideTimer = null;
+function ensureTip() {
+  if (tip && !tip.isDestroyed()) return tip;
+  tip = new BrowserWindow({ width: 360, height: 100, show: false, frame: false, transparent: true, alwaysOnTop: true, resizable: false,
+    skipTaskbar: true, hasShadow: false, focusable: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false } });
+  tip.setAlwaysOnTop(true, 'screen-saver'); tip.setIgnoreMouseEvents(true);
+  tip.loadFile(path.join(__dirname, 'renderer', 'tip.html'));
+  return tip;
+}
+ipcMain.handle('tip-show', (_e, d) => {
+  clearTimeout(tipHideTimer);
+  const row = (lastRows || []).find(r => r.provider === d.provider);
+  const t = ensureTip();
+  const b = win.getContentBounds();
+  tipAnchor = { x: b.x + d.rect.x, y: b.y + d.rect.y, w: d.rect.w, h: d.rect.h, barTop: b.y, barBottom: b.y + b.height };
+  const send = () => t.webContents.send('tip', { quota: d.quota, color: d.color, tasks: row ? row.tasks : null });
+  if (t.webContents.isLoading()) t.webContents.once('did-finish-load', send); else send();
+});
+ipcMain.handle('tip-hide', () => { clearTimeout(tipHideTimer); tipHideTimer = setTimeout(() => { if (tip && !tip.isDestroyed()) tip.hide(); }, 120); });
+ipcMain.handle('tip-size', (_e, w, h) => {
+  if (!tip || tip.isDestroyed() || !tipAnchor) return;
+  const { screen } = require('electron');
+  const wa = screen.getDisplayNearestPoint({ x: tipAnchor.x, y: tipAnchor.y }).workArea;
+  w = Math.min(Math.ceil(w), 560); h = Math.min(Math.ceil(h), wa.height - 8);
+  let x = Math.max(wa.x + 4, Math.min(tipAnchor.x, wa.x + wa.width - w - 4));
+  let y = tipAnchor.barBottom + 4;
+  if (y + h > wa.y + wa.height) y = Math.max(wa.y + 4, tipAnchor.barTop - h - 4);
+  tip.setBounds({ x, y, width: w, height: h });
+  tip.showInactive();
 });
 ipcMain.handle('get-settings', () => settings);
 ipcMain.handle('save-settings', (_e, next) => {

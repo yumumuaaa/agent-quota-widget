@@ -3,6 +3,14 @@
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-21
+
+### 改进
+- 悬停提示改成自绘的小窗口（系统提示不能上色），排版更清楚：
+  - 运行时间用黄色高亮，消耗用绿色高亮，输入 / 缓存 / 输出放在后面的小字里。
+  - 「过去 1 小时结束」的消耗合并成一行（合计运行时长 + 合计消耗），下面每个任务只占一行：标题 · 运行时长 · 多久前结束。
+- 提示窗贴在球的下方，放不下就放在上方，不抢焦点、不挡鼠标。
+
 ## [0.3.0] - 2026-12-21
 
 ### 新增
@@ -49,6 +57,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ---
 
+## [0.4.0] - 2026-12-21 (English)
+
+### Changed
+- The hover tooltip is now a small custom window (native tooltips can't be coloured), with a cleaner layout:
+  - Run time is highlighted in amber and token use in green; the input / cache / output split follows in small text.
+  - Finished-in-the-last-hour tasks get one merged line (total run time + total token use), then one line per task: title · run time · ended how long ago.
+- The tooltip sits below the ball, or above it if there is no room, and never takes focus or blocks the mouse.
+
 ## [0.3.0] - 2026-12-21 (English)
 
 ### Added
@@ -93,6 +109,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - First public release: read-only quota floating balls for Windows covering Claude, Codex, Antigravity (multi-profile), Muse (manual) and OpenAI / Claude API balances.
 - Read-only by design: never refreshes or writes back tokens or credentials; admin keys are stored with Windows encryption.
 
+[0.4.0]: https://github.com/yumumuaaa/agent-quota-widget/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/yumumuaaa/agent-quota-widget/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/yumumuaaa/agent-quota-widget/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/yumumuaaa/agent-quota-widget/compare/v0.1.0...v0.2.0

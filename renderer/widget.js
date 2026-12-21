@@ -36,8 +36,8 @@ function ball(r) {
     .concat(wins.map(w => `${w.label}：剩 ${100 - w.usedPercent}%` +
       (w.perHour != null ? ` · 每小时用 ${w.perHour}%` : ' · 每小时用量统计中') +
       (w.resetsAt ? `\n    重置：${countdown(w.resetsAt).replace(' · ', ' 后，')}` : '')))
-    .concat(r.note ? [r.note] : []).concat(r.error ? ['⚠ ' + r.error] : []).concat(r.tasks ? ['', r.tasks] : []).join('\n');
-  return `<div class="ball" title="${esc(tip)}">
+    .concat(r.note ? [r.note] : []).concat(r.error ? ['⚠ ' + r.error] : []).join('\n');
+  return `<div class="ball" data-p="${esc(r.provider)}" data-c="${esc(color)}" data-tip="${esc(tip)}">
     <svg width="46" height="46" viewBox="0 0 46 46">
       <circle cx="23" cy="23" r="19" fill="${color}1a" stroke="rgba(255,255,255,.10)" stroke-width="4"/>
       <circle cx="23" cy="23" r="19" fill="none" stroke="${ring}" stroke-width="4" stroke-linecap="round"
@@ -62,6 +62,18 @@ let last = null;
 window.widget.onRows(d => { last = d; render(d); });
 setInterval(() => { if (last) render(last); }, 30000); // 倒计时自动走
 document.getElementById('balls').addEventListener('click', e => { const b = e.target.closest('.go'); if (b) window.widget.openConsole(b.dataset.p); });
+// 悬停：交给主进程弹出自绘提示窗
+const ballsEl = document.getElementById('balls');
+ballsEl.addEventListener('mouseover', e => {
+  const b = e.target.closest('.ball'); if (!b || e.target.closest('.go')) return;
+  if (b === ballsEl._hover) return; ballsEl._hover = b;
+  const r = b.getBoundingClientRect();
+  window.widget.showTip({ provider: b.dataset.p, color: b.dataset.c, quota: b.dataset.tip, rect: { x: r.left, y: r.top, w: r.width, h: r.height } });
+});
+ballsEl.addEventListener('mouseout', e => {
+  const b = e.target.closest('.ball'); if (!b || (e.relatedTarget && b.contains(e.relatedTarget))) return;
+  ballsEl._hover = null; window.widget.hideTip();
+});
 $('btn-refresh').onclick = () => window.widget.refresh();
 $('btn-report').onclick = () => window.widget.openReport();
 $('btn-hide').onclick = () => window.widget.hide();

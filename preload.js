@@ -8,5 +8,9 @@ contextBridge.exposeInMainWorld('widget', {
   hide: () => ipcRenderer.invoke('hide'),
   resize: (w, h) => ipcRenderer.invoke('resize', w, h),
   getSettings: () => ipcRenderer.invoke('get-settings'),
-  saveSettings: s => ipcRenderer.invoke('save-settings', s)
+  saveSettings: s => ipcRenderer.invoke('save-settings', s),
+  showTip: d => ipcRenderer.invoke('tip-show', d),
+  hideTip: () => ipcRenderer.invoke('tip-hide'),
+  onTip: cb => ipcRenderer.on('tip', (_e, d) => cb(d)),
+  tipSize: (w, h) => ipcRenderer.invoke('tip-size', w, h)
 });

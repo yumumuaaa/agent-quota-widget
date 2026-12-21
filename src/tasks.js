@@ -181,7 +181,10 @@ function collect(sources, now) {
     } else groups.push({ ...i, how: i.how.replace(/·子(任务| Agent)$/, ''), n: 1 });
   }
   const live = groups.filter(i => i.active), done = groups.filter(i => !i.active);
-  return { active: live.length, ended: done.length, items: live.slice(0, MAX_ITEMS), past: done.slice(0, MAX_ITEMS) };
+  // 已结束的消耗合并成一行
+  const endedTok = zero(); let endedMs = 0;
+  for (const i of done) { for (const k of ['in', 'cache', 'out']) endedTok[k] += i.tok[k]; endedMs += Math.max(0, i.mtime - i.start); }
+  return { active: live.length, ended: done.length, items: live.slice(0, MAX_ITEMS), past: done.slice(0, MAX_ITEMS), endedTok, endedMs };
 }
 
 // 返回 { provider: {active, recent, items} }，provider 和悬浮球一一对应
@@ -247,7 +250,7 @@ function tasksText(t, now = Date.now()) {
   if (t.ended) out.push(`■ 过去 1 小时结束 ${t.ended} 个${t.ended > t.past.length ? `（列最近 ${t.past.length} 个）` : ''}`, ...t.past.map(i => row(i, false)));
   return out.join('\n');
 }
-module.exports = { scanTasks, tasksText, codexTask, claudeTask, agyTask, oneLine };
+module.exports = { scanTasks, tasksText, dur, fmtTok, codexTask, claudeTask, agyTask, oneLine };
 
 // 低优先级子进程入口：node tasks.js <apiLogDir;apiLogDir>，结果 JSON 打到 stdout
 if (require.main === module) {
