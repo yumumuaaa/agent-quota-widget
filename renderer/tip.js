@@ -21,18 +21,24 @@ function render({ quota, color, tasks, updated }) {
     if (!t.active) h += '<div class="empty">没有</div>';
     for (const i of t.items) {
       const meta = [i.how, base(i.cwd), i.model].filter(Boolean).join(' · ');
+      if (!i.tok) {
+        h += `<div class="item"><div class="t"><span class="dot"></span>${esc(i.title)}${i.n > 1 ? ` <span class="sub">（${i.n} 个会话）</span>` : ''}</div>` +
+          `<div class="meta">${esc([i.how, base(i.cwd), i.model].filter(Boolean).join(' · '))}</div>` +
+          `<div class="chips"><span class="chip time">已运行 ${dur(now - i.start)}</span><span class="sub">消耗：拿不到（桌面版不在本机记录 token）</span></div></div>`;
+        continue;
+      }
       const tok = total(i.tok);
       h += `<div class="item"><div class="t"><span class="dot"></span>${esc(i.title)}${i.n > 1 ? ` <span class="sub">（${i.n} 个会话）</span>` : ''}</div>` +
         (meta ? `<div class="meta">${esc(meta)}</div>` : '') +
         `<div class="chips"><span class="chip time">已运行 ${dur(now - i.start)}</span>` +
         `<span class="chip cost">消耗 ${tok ? fmtTok(tok) + ' token' : '无记录'}</span>` + hit(i.tok) +
-        (tok ? `<div class="sub">${split(i.tok)}</div>` : '') + '</div></div>';
+        (tok ? `<div class="sub">${split(i.tok)}${i.tokNote ? "（" + esc(i.tokNote) + "）" : ""}</div>` : '') + '</div></div>';
     }
     if (t.ended) {
       const et = t.endedTok || { in: 0, cache: 0, out: 0 };
       h += `<div class="sec">■ 过去 1 小时结束 <span class="n">${t.ended} 个</span></div>` +
         `<div class="sum"><span class="chip time">合计运行 ${dur(t.endedMs || 0)}</span>` +
-        `<span class="chip cost">合计消耗 ${fmtTok(total(et))} token</span>${hit(et)}<div class="sub">${split(et)}</div></div>`;
+        `<span class="chip cost">合计消耗 ${fmtTok(total(et))} token</span>${hit(et)}<div class="sub">${split(et)}${t.endedNA ? `；另有 ${t.endedNA} 个桌面版会话拿不到消耗` : ''}</div></div>`;
       for (const i of t.past) h += `<div class="done">○ ${esc(i.title.length > 24 ? i.title.slice(0, 24) + "…" : i.title)} · <b>${dur(i.mtime - i.start)}</b> · ${ago(now - i.mtime)}结束</div>`;
       if (t.ended > t.past.length) h += `<div class="sub">另有 ${t.ended - t.past.length} 个未列出</div>`;
     }

@@ -19,6 +19,7 @@ Windows 桌面上的一排小球，一眼看完各家 AI 编程助手还剩多�
 | Claude | 本机 `~/.claude/.credentials.json`（Claude Code 订阅登录），只发往 `api.anthropic.com` 查用量 |
 | Codex | 本机 `codex app-server` 的 `account/rateLimits/read`（`CODEX_HOME`，默认 `~/.codex`） |
 | Antigravity | `agy usage --json`；支持多账号（见下）；没有 agy 时问本机 IDE language server（只连 `127.0.0.1`） |
+| Grok Build | 官方 `grok` 命令行（ACP `_x.ai/billing`）；备选只读 `~/.grok/auth.json` 只发给 xAI 自己的地址。没给百分比时显示「?」/「未知」，不当成 0%。需要先装命令行并 `grok login`（桌面版的登录绑定设备，外部读不了） |
 | Muse | 手动：在 ⚙ 设置里填已用 % 和重置时间 |
 | OpenAI / Claude API | 手动填总额、余额、到期日；可选填组织 Admin Key，自动查本月花费，剩余 = 总额 − 花费 |
 
@@ -34,6 +35,7 @@ Windows 桌面上的一排小球，一眼看完各家 AI 编程助手还剩多�
 鼠标停在球上，除了额度，还会分两段列出这家的后台任务：正在运行的，和过去 1 小时结束的，每条带运行时长和 token 消耗：任务第一句、来源（命令行 / 桌面 / 子任务合并计数）、工作目录、模型。数据来自本机会话日志的文件头尾，低优先级子进程每分钟扫一次：
 
 - Claude：`~/.claude/projects`；Codex：`CODEX_HOME/sessions`（只看今天和昨天）；Antigravity：各 `brain/*/…/transcript.jsonl`
+- Grok：命令行 `~/.grok/sessions/`、新版后台运行 `~/.grok/agent-host/`（后台进程活着算正在跑，token 从运行日志累加，长任务可能略少）、桌面版 `~/.grok/agent-host-daemon/`（只有标题和时长，没有 token）
 - OpenAI $ 球：`~/.agent_profiles/codex*` 这类 API key 配置下的 Codex 任务
 - Claude $ 球：⚙ 里填的「API 脚本任务日志目录」（每次会话一份 .md/.jsonl，标题取「## 任务」下第一行）。直接调 API 的脚本本机没有统一记录，不写日志就看不到。
 
@@ -95,6 +97,7 @@ A row of small floating balls on the Windows desktop showing how much quota your
 | Claude | Local `~/.claude/.credentials.json` (Claude Code subscription login), sent only to `api.anthropic.com` |
 | Codex | Local `codex app-server` → `account/rateLimits/read` (`CODEX_HOME`, default `~/.codex`) |
 | Antigravity | `agy usage --json`, multi-account (below); falls back to the local IDE language server on `127.0.0.1` |
+| Grok Build | Official `grok` CLI (ACP `_x.ai/billing`); fallback reads `~/.grok/auth.json` read-only and talks only to xAI. Shows "?" / unknown, never 0%, when no percentage is returned. Install the CLI and run `grok login` first (the desktop app's login is device-bound) |
 | Muse | Manual: enter used % and reset time in ⚙ |
 | OpenAI / Claude API | Manual grant / balance / expiry; optional org Admin Key to fetch this month's spend (remaining = grant − spend) |
 
@@ -107,7 +110,7 @@ A row of small floating balls on the Windows desktop showing how much quota your
 
 ### Background tasks on hover
 
-Hovering a ball also lists that tool's background tasks in two groups, running and finished in the last hour, each with its run time and token use: the first line of the task, how it was started (CLI / desktop, sub-sessions merged), working folder and model. A low-priority child process reads only the head and tail of recent local session logs once a minute (Claude `~/.claude/projects`, Codex `CODEX_HOME/sessions` for today and yesterday, Antigravity `brain/*/…/transcript.jsonl`). The OpenAI $ ball shows Codex tasks from API-key profiles (`~/.agent_profiles/codex*`); the Claude $ ball shows sessions from the optional "API script log folders" set in ⚙. Raw API calls from your own scripts are invisible unless they write such logs.
+Hovering a ball also lists that tool's background tasks in two groups, running and finished in the last hour, each with its run time and token use: the first line of the task, how it was started (CLI / desktop, sub-sessions merged), working folder and model. A low-priority child process reads only the head and tail of recent local session logs once a minute (Claude `~/.claude/projects`, Codex `CODEX_HOME/sessions` for today and yesterday, Antigravity `brain/*/…/transcript.jsonl`, Grok `~/.grok/sessions/` and `~/.grok/agent-host/` — running while the run's daemon is alive, tokens summed from its log and possibly slightly low — plus Grok desktop sessions with title and duration only). The OpenAI $ ball shows Codex tasks from API-key profiles (`~/.agent_profiles/codex*`); the Claude $ ball shows sessions from the optional "API script log folders" set in ⚙. Raw API calls from your own scripts are invisible unless they write such logs.
 
 ### Daily report
 

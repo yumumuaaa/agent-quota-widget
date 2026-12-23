@@ -100,11 +100,14 @@ function liveCodexStarts() {
   if (process.platform !== 'win32') return [];
   try {
     const out = require('child_process').execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-      "Get-CimInstance Win32_Process -Filter \"Name='codex.exe'\" | ForEach-Object { [DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() }"],
+      "Get-CimInstance Win32_Process -Filter \"Name='codex.exe' or Name='grok.exe'\" | ForEach-Object { $_.Name + ' ' + [DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() }"],
       { encoding: 'utf8', windowsHide: true, timeout: 20e3 });
-    return out.split(/\s+/).map(Number).filter(Boolean);
+    const lines = out.split(/\r?\n/).map(l => l.trim().split(' ')).filter(x => x.length === 2);
+    GROK_LIVE = lines.some(([n]) => /^grok/i.test(n));
+    return lines.filter(([n]) => /^codex/i.test(n)).map(([, t]) => Number(t)).filter(Boolean);
   } catch { return []; }
 }
+let GROK_LIVE = false;
 function rolloutStart(p) {
   const m = /rollout-(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})/.exec(path.basename(p));
   return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() : 0;
@@ -169,6 +172,9 @@ function collect(sources, now) {
       } catch { /* 读不了就跳过 */ }
     }
   }
+  return summarize(items);
+}
+function summarize(items) {
   items.sort((a, b) => b.mtime - a.mtime);
   // 同一个任务的主会话和子任务合成一行：时长取最早开始到最晚动静，消耗相加
   const groups = [];
@@ -177,14 +183,103 @@ function collect(sources, now) {
     const g = groups.find(x => x.label === i.label && x.title === i.title && x.cwd === i.cwd);
     if (g) {
       g.n++; g.active = g.active || i.active; g.start = Math.min(g.start, i.start); g.mtime = Math.max(g.mtime, i.mtime);
-      for (const k of ['in', 'cache', 'cw', 'out']) g.tok[k] += i.tok[k];
-    } else groups.push({ ...i, how: i.how.replace(/·子(任务| Agent)$/, ''), n: 1 });
+      if (g.tok && i.tok) for (const k of ['in', 'cache', 'cw', 'out']) g.tok[k] += i.tok[k] || 0;
+    } else groups.push({ ...i, tok: i.tok ? { ...zero(), ...i.tok } : null, how: i.how.replace(/·子(任务| Agent)$/, ''), n: 1 });
   }
   const live = groups.filter(i => i.active), done = groups.filter(i => !i.active);
   // 已结束的消耗合并成一行
-  const endedTok = zero(); let endedMs = 0;
-  for (const i of done) { for (const k of ['in', 'cache', 'cw', 'out']) endedTok[k] += i.tok[k]; endedMs += Math.max(0, i.mtime - i.start); }
-  return { active: live.length, ended: done.length, items: live.slice(0, MAX_ITEMS), past: done.slice(0, MAX_ITEMS), endedTok, endedMs };
+  const endedTok = zero(); let endedMs = 0, endedNA = 0;
+  for (const i of done) {
+    if (i.tok) for (const k of ['in', 'cache', 'cw', 'out']) endedTok[k] += i.tok[k] || 0; else endedNA++;
+    endedMs += Math.max(0, i.mtime - i.start);
+  }
+  return { active: live.length, ended: done.length, items: live.slice(0, MAX_ITEMS), past: done.slice(0, MAX_ITEMS), endedTok, endedMs, endedNA };
+}
+
+// Grok Build：命令行会话在 ~/.grok/sessions/<目录>/<会话>/（summary.json 有标题、目录、模型、时间，usage.json 有 token）；
+// 桌面版会话在 ~/.grok/agent-host-daemon/sessions/<会话>/meta.json（只有标题和时间，token 不在本机记录）。
+const readJson = p => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
+function lastEvent(p) {
+  try {
+    const st = fs.statSync(p); const s = Math.max(0, st.size - 4096);
+    const lines = readSlice({ p, size: st.size }.p, s, st.size - s).trim().split('\n');
+    return parse(lines[lines.length - 1]) || null;
+  } catch { return null; }
+}
+function grokTasks(home, now) {
+  const root = process.env.GROK_HOME || path.join(home, '.grok');
+  const items = [];
+  let dirs = []; try { dirs = fs.readdirSync(path.join(root, 'sessions'), { withFileTypes: true }).filter(d => d.isDirectory()); } catch { /* 没装命令行 */ }
+  for (const d of dirs) {
+    let sess = []; try { sess = fs.readdirSync(path.join(root, 'sessions', d.name), { withFileTypes: true }).filter(x => x.isDirectory()); } catch { continue; }
+    for (const s of sess) {
+      const dir = path.join(root, 'sessions', d.name, s.name);
+      const sum = readJson(path.join(dir, 'summary.json')); if (!sum) continue;
+      const last = Math.max(Date.parse(sum.last_active_at || sum.updated_at || '') || 0, (() => { try { return fs.statSync(path.join(dir, 'events.jsonl')).mtimeMs; } catch { return 0; } })());
+      const ev = lastEvent(path.join(dir, 'events.jsonl'));
+      const unfinished = ev && ev.type !== 'turn_ended';
+      const active = now - last <= ACTIVE_MS || (GROK_LIVE && unfinished && now - last <= 6 * RECENT_MS);
+      if (!active && last < now - RECENT_MS) continue;
+      const u = readJson(path.join(dir, 'usage.json'))?.session;
+      const tok = u ? { in: Math.max(0, (u.inputTokens || 0) - (u.cachedReadTokens || 0)), cache: u.cachedReadTokens || 0, cw: u.cacheCreationTokens || 0, out: u.outputTokens || 0 } : zero();
+      items.push({ title: oneLine(sum.generated_title || sum.session_summary || '（没有标题）'), cwd: sum.info?.cwd || '', model: sum.current_model_id || u?.primaryModelId || '',
+        how: sum.session_kind === 'headless' ? '命令行·无界面' : '命令行', label: 'Grok CLI', start: Date.parse(sum.created_at) || last, mtime: last, tok, active });
+    }
+  }
+  // 桌面版
+  const dd = path.join(root, 'agent-host-daemon');
+  const daemonUp = (() => { try { const pid = Number(fs.readFileSync(path.join(dd, 'molten-daemon.pid'), 'utf8')); return pid > 0 && (process.kill(pid, 0), true); } catch { return false; } })();
+  let ds = []; try { ds = fs.readdirSync(path.join(dd, 'sessions'), { withFileTypes: true }).filter(x => x.isDirectory()); } catch { /* 没有桌面版 */ }
+  for (const s of ds) {
+    const m = readJson(path.join(dd, 'sessions', s.name, 'meta.json')); if (!m || m.isArchived) continue;
+    let last = m.updatedAtMs || 0;
+    for (const f of ['session.sqlite']) { try { last = Math.max(last, fs.statSync(path.join(dd, 'sessions', s.name, f)).mtimeMs); } catch { /* ignore */ } }
+    const active = daemonUp && now - last <= ACTIVE_MS;
+    if (!active && last < now - RECENT_MS) continue;
+    items.push({ title: oneLine(m.title || '（没有标题）'), cwd: '', model: '', how: '桌面版', label: 'Grok 桌面', start: m.createdAtMs || last, mtime: last, tok: null, active });
+  }
+  // 新版命令行（grok / agent-host.exe）：每次运行起一个后台进程，会话在 ~/.grok/agent-host/sessions/<会话>/，
+  // 后台进程的日志 daemon-logs/daemon-<进程号>-*.log 里有会话号和每次调用的 token。进程还活着就算正在跑。
+  const ah = path.join(root, 'agent-host');
+  const byConv = new Map();
+  let logs = []; try { logs = fs.readdirSync(path.join(ah, 'daemon-logs')).filter(n => /^daemon-\d+-.*\.log$/.test(n)); } catch { /* 没有 */ }
+  for (const n of logs) {
+    const fp = path.join(ah, 'daemon-logs', n);
+    let st; try { st = fs.statSync(fp); } catch { continue; }
+    if (st.mtimeMs < now - 6 * RECENT_MS && st.size > 0) { /* 旧日志也可能属于还在跑的会话，下面按进程判断 */ }
+    const pid = Number(n.split('-')[1]);
+    let alive = false; try { process.kill(pid, 0); alive = true; } catch { /* 已退出 */ }
+    if (!alive && st.mtimeMs < now - 6 * RECENT_MS) continue;
+    let txt; try { txt = fs.readFileSync(fp, 'utf8'); } catch { continue; }
+    const m = /conversationId":"([0-9a-f-]{36})"/.exec(txt); if (!m) continue;
+    const tok = zero(); let calls = 0;
+    for (const line of txt.split('\n')) {
+      if (!line.includes('token ring')) continue;
+      const j = parse(line.slice(line.indexOf('{'))); if (!j) continue;
+      // 日志里的 inputTokens 含缓存读，普通输入 = inputTokens − cacheReadTokens（和运行结束时的官方合计对过）
+      tok.in += Math.max(0, (j.inputTokens || 0) - (j.cacheReadTokens || 0)); tok.cache += j.cacheReadTokens || 0;
+      tok.cw += j.cacheWriteTokens || 0; tok.out += j.outputTokens || 0; calls++;
+    }
+    const prev = byConv.get(m[1]);
+    byConv.set(m[1], { alive: alive || prev?.alive, tok: prev ? Object.fromEntries(Object.keys(tok).map(k => [k, tok[k] + prev.tok[k]])) : tok, calls: calls + (prev?.calls || 0) });
+  }
+  let hs = []; try { hs = fs.readdirSync(path.join(ah, 'sessions'), { withFileTypes: true }).filter(x => x.isDirectory()); } catch { /* 没有 */ }
+  for (const s of hs) {
+    const dir = path.join(ah, 'sessions', s.name);
+    const m = readJson(path.join(dir, 'meta.json')); if (!m || m.isArchived) continue;
+    const info = byConv.get(m.sessionId || s.name);
+    let last = m.updatedAtMs || 0;
+    try { last = Math.max(last, Date.parse(fs.readFileSync(path.join(dir, 'grok-last-active-at'), 'utf8').trim()) || 0); } catch { /* ignore */ }
+    for (const f of ['session.sqlite-wal', 'session.sqlite']) { try { last = Math.max(last, fs.statSync(path.join(dir, f)).mtimeMs); } catch { /* ignore */ } }
+    const active = !!info?.alive;
+    if (!active && last < now - RECENT_MS) continue;
+    const rd = f => { try { return fs.readFileSync(path.join(dir, f), 'utf8').trim().split(/\s+/)[0]; } catch { return ''; } };
+    const headless = fs.existsSync(path.join(dir, 'grok-headless'));
+    items.push({ title: oneLine(m.title || '（还没有标题）'), cwd: (m.workspacePaths || [])[0] || '', model: rd('grok-session-model'),
+      how: headless ? '命令行·无界面' : '命令行', label: 'Grok CLI', start: m.createdAtMs || last, mtime: active ? Math.max(last, now) : last,
+      tok: info && info.calls ? info.tok : null, tokNote: info && info.calls ? '按运行日志累计，可能略少' : '运行日志里没有 token 记录', active });
+  }
+  return summarize(items);
 }
 
 // 返回 { provider: {active, recent, items} }，provider 和悬浮球一一对应
@@ -224,6 +319,7 @@ function scanTasks({ home = os.homedir(), apiLogDirs = [], now = Date.now(), liv
   for (const s of agySources) (byProv[s.provider] ||= []).push(s);
   for (const [p, list] of Object.entries(byProv)) out[p] = collect(list, now);
   out.antigravity = out['antigravity-agy1'];
+  out.grok = grokTasks(home, now);
   out['claude-credits'] = collect(apiLogDirs.filter(Boolean).map(d => ({ label: 'API 脚本', dir: d, match: n => /\.(md|jsonl)$/.test(n) && n !== 'latest.md', read: f => f.p.endsWith('.md') ? mdTask(f) : { title: path.basename(f.p), cwd: '', model: '', how: '脚本' } })), now);
   return out;
 }

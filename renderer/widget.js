@@ -16,6 +16,7 @@ function countdown(resetsAt) {
 const STYLE = {
   'claude': ['#F2B33D', 'Claude'],
   'codex': ['#F5F5F5', 'Codex'],
+  'grok': ['#9FA8DA', 'Grok'],
   'antigravity-agy1': ['#4285F4', 'AG1'],
   'antigravity-agy2': ['#34A853', 'AG2'],
   'antigravity-agy3': ['#EA4335', 'AG3'],
@@ -43,7 +44,7 @@ function ball(r) {
       <circle cx="23" cy="23" r="19" fill="none" stroke="${ring}" stroke-width="4" stroke-linecap="round"
         stroke-dasharray="${dash} ${C}" transform="rotate(-90 23 23)"/>
     </svg>
-    <span class="num" style="color:${left == null ? '#888' : '#eee'}">${left == null ? '!' : left}</span>
+    <span class="num" style="color:${left == null ? '#888' : '#eee'}">${left == null ? (r.unknown ? '?' : '!') : left}</span>
     <span class="lab" style="color:${color}">${esc(label)}</span>${CONSOLE_TIP[r.provider] ? `<button class="go" data-p="${r.provider}" title="${CONSOLE_TIP[r.provider]}">↗</button>` : ''}</div>`;
 }
 function fit() {

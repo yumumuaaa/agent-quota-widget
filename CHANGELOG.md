@@ -3,6 +3,16 @@
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-23
+
+### 新增
+- Grok Build 球：只读显示每周（或每月）已用 %、重置时间、套餐名，有预付余额也会写出。由官方 `grok` 命令行自己查额度（ACP `_x.ai/billing`），备选读 `~/.grok/auth.json` 只发给 xAI 自己的地址；结果缓存 5 分钟。
+- 接口没给百分比时球上显示「?」、悬停写「未知」，不当成 0%。
+- 悬停 Grok 球显示正在运行和过去 1 小时结束的 Grok 任务：
+  - 命令行会话（`~/.grok/sessions/`）：标题、目录、模型、时长、token。
+  - 新版后台运行（`~/.grok/agent-host/`，每次运行一个后台进程）：进程活着即算正在跑；token 从运行日志逐次累加，长任务可能略少，已标注。
+  - 桌面版会话：只有标题和时长，token 不在本机记录，写「拿不到」。
+
 ## [0.5.0] - 2026-12-21
 
 ### 新增
@@ -68,6 +78,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - 只读原则：不刷新、不写回任何令牌或凭据；管理员 key 用 Windows 加密存储。
 
 ---
+
+## [0.6.0] - 2026-12-23 (English)
+
+### Added
+- Grok Build ball: read-only weekly (or monthly) used %, reset time, plan name and prepaid balance. Usage is fetched by the official `grok` CLI (ACP `_x.ai/billing`); fallback reads `~/.grok/auth.json` and only talks to xAI's own endpoint. Cached for 5 minutes.
+- When no percentage is returned the ball shows "?" and the tooltip says unknown — never 0%.
+- Hovering the Grok ball lists running and recently finished Grok tasks:
+  - CLI sessions (`~/.grok/sessions/`): title, folder, model, duration, tokens.
+  - New background runs (`~/.grok/agent-host/`, one daemon per run): running while the daemon is alive; tokens summed from the run log (may be slightly low on long runs, labelled).
+  - Desktop app sessions: title and duration only; tokens are not stored locally, shown as unavailable.
 
 ## [0.5.0] - 2026-12-21 (English)
 

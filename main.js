@@ -11,6 +11,7 @@ const { fetchClaude, claudeKeepAlive } = require('./src/providers/claude');
 const { fetchCodex } = require('./src/providers/codex');
 const { fetchAntigravityProfiles } = require('./src/providers/antigravity');
 const { fetchCredits } = require('./src/providers/credits');
+const { fetchGrok } = require('./src/providers/grok');
 const { museSnapshot } = require('./src/manual');
 const { apiSpend } = require('./src/providers/credits');
 const { buildReport, latestReport, appendQuotaLog } = require('./src/report');
@@ -88,16 +89,17 @@ function addRates(rows) {
   try { fs.writeFileSync(historyFile(), JSON.stringify(history)); } catch { /* ignore */ }
 }
 async function refresh() {
-  const [claude, codex, antigravity, credits] = await Promise.all([
+  const [claude, codex, antigravity, credits, grok] = await Promise.all([
     fetchClaude().catch(e => ({ provider: 'claude', name: 'Claude', state: 'error', windows: [], error: e.message })),
     fetchCodex().catch(e => ({ provider: 'codex', name: 'Codex', state: 'error', windows: [], error: e.message })),
     fetchAntigravityProfiles().catch(e => [{ provider: 'antigravity', name: 'Antigravity', state: 'error', windows: [], error: e.message }]),
-    fetchCredits(settings).catch(() => [])
+    fetchCredits(settings).catch(() => []),
+    fetchGrok().catch(e => ({ provider: 'grok', name: 'Grok Build', state: 'error', windows: [], error: e.message }))
   ]);
   if (settings.claudeKeepAlive && /过期/.test(claude.error || '')) {
     if (claudeKeepAlive()) setTimeout(refresh, 90e3); // 官方客户端刷新完再读一次
   }
-  const rows = [claude, codex, ...antigravity, museSnapshot(settings.muse), ...credits];
+  const rows = [claude, codex, grok, ...antigravity, museSnapshot(settings.muse), ...credits];
   addRates(rows);
   try { appendQuotaLog(app.getPath('userData'), rows); } catch { /* ignore */ }
   lastRows = rows; lastUpdated = Date.now();
